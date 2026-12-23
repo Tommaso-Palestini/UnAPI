@@ -14,6 +14,7 @@ Il file dei segreti contiene le chiavi in chiaro: non condividerlo e non cancell
 """
 import argparse
 import codecs
+import functools
 import ipaddress
 import json
 import math
@@ -42,38 +43,43 @@ PLACEHOLDER = re.compile(r"__UNAPI_[0-9a-f]{6}_\d+__")
 
 # Nomi di variabili/campi che contengono un segreto; il suffisso evita token_url, secretName, ecc.
 NAME = (
-    r"(?=[abcdefhjlmopstw])(?P<n>(?:(?:api[_-]?key|secret|token|passw(?:or)?d|pwd|passphrase|mnemonic|seed[_-]?phrase|credentials?"
+    r"(?=[a-fhj-pstwxп密])(?P<n>(?:(?:api[ _-]?key|secret|token|passw(?:or)?d|pwd|passphrase|mnemonic|seed[_-]?phrase|credentials?"
     r"|(?:private|access|auth|encryption|signing|master|account|service|license|session|client|app|shared|storage"
-    r"|function|consumer|subscription|deploy|security|crypto|hmac|jwt|ssh)[_-]?key"
+    r"|function|consumer|subscription|deploy|security|crypto|hmac|jwt|ssh)[ _-]?key"
     r"|connection[_-]?string|webhook(?:[_-]?url)?|dsn|bearer|cookie"
+    r"|session[_-]?id|phpsessid|jsessionid|csrf|xsrf|nonce|(?:access|security|pass|recovery|backup)[ _-]?code"
+    r"|passwort|kennwort|wachtwoord|l[öo]senord|contrase[nñ]a|senha|mot[ _-]?de[ _-]?passe|пароль|密码"
     r"|parola[_-]?chiave|segret[oi]|credenziali|chiave[_-]?(?:api|segreta|privata))"
-    r"|(?<![A-Za-z])(?:pass|pw|pin|auth|pat|otp|cvv|salt)|(?-i:Pass|Pin|Salt))"
+    r"|(?<![A-Za-z])(?:pass|pw|pin|auth|pat|otp|cv[vc2]|psk|salt)|(?-i:Pass|Pin|Salt))"
     r"(?:[_-]?(?:key|base|value|data|prod(?:uction)?|dev|test|live|staging|default|old|new|string|str|hash|salt"
     r"|b64|base64|hex|pem|bytes|root|admin|user|\d+))*s?)"
 )
 # \\? : virgolette con escape, cioe' codice dentro stringhe JSON (notebook .ipynb)
 QUOTED = r"(?P<q>\"\"\"|'''|\\?[\"'`])(?P<v>(?:(?!(?P=q))(?:\\.|[^\\\r\n]))+)(?P=q)"
 BARE = r"(?P<v>[^\s\"'\[{]\S*(?:[ \t]+(?!#)\S+)*)"  # fino a fine riga o a un commento
+ASSIGN = r"\s*(?::\s*[\w.<>\[\]|?&]{1,40}\s*(?==))?(?:=>|:=|=|:)\s*"
 WORD = r"(?P<v>[^\s\"'`]+)"
 
 # Token riconoscibili dalla forma, qualunque sia il nome della variabile.
 TOKENS = [
-    ("PRIVATE_KEY", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:(?!-----BEGIN)[\s\S])*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"),
+    ("PRIVATE_KEY", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S])*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?:\\[nr]|[\sA-Za-z0-9+/=])*)"),
+    ("PEM", r"-----BEGIN (?P<pem>[A-Z0-9 ]{3,40})-----(?:(?!-----BEGIN)[\s\S])*?-----END (?P=pem)-----"),
     ("PRIVATE_KEY", r"\bAGE-SECRET-KEY-1[0-9A-Z]{58}"),
-    ("AWS_KEY", r"\b(?:(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b|ABSK[A-Za-z0-9+/]{109,269}=*)"),
+    ("AWS_KEY", r"\b(?:(?:AKIA|ASIA|ABIA|ACCA|A3T[A-Z0-9])[0-9A-Z]{16}\b|ABSK[A-Za-z0-9+/]{109,269}=*)"),
     ("AZURE_SECRET", r"(?<![\w~.])[\w~.]{3}\dQ~[\w~.-]{31,34}"),
     ("GITHUB_TOKEN", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{50,})"),
     ("GITLAB_TOKEN", r"\b(?:gl(?:pat|dt|ft|rt|ptt|soat|cbt|oas|imt|agent|ffct)-[\w.-]{20,}|GR1348941[\w-]{20})"),
-    ("AI_API_KEY", r"\b(?:sk-(?=[\w-]*\d)[\w-]{20,}|gsk_[A-Za-z0-9]{30,}|xai-[A-Za-z0-9]{30,}|pplx-[A-Za-z0-9]{30,}|(?:hf|api_org)_[A-Za-z0-9]{30,}|r8_[A-Za-z0-9]{30,})"),
+    ("AI_API_KEY", r"\b(?:sk-(?=[\w-]*\d)[\w-]{20,}|gsk_[A-Za-z0-9]{30,}|xai-[A-Za-z0-9]{30,}|pplx-[A-Za-z0-9]{30,}|(?:hf|api_org)_[A-Za-z0-9]{30,}|r8_[A-Za-z0-9]{30,}"
+                   r"|sk_[0-9a-f]{40,}|csk-[a-z0-9]{40,}|fw_[A-Za-z0-9]{20,}|tvly-[\w-]{20,}|pcsk_\w{30,}|lsv2_\w{30,}|fc-[0-9a-f]{32}|wandb_v1_\w{30,})"),
     ("STRIPE_KEY", r"\b(?:(?:sk|rk|pk)_(?:live|test|prod)_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9+/=]{24,})"),
-    ("GOOGLE_KEY", r"\b(?:AIza[\w-]{35}|GOCSPX-[\w-]{20,}|ya29\.[\w-]{20,})"),
+    ("GOOGLE_KEY", r"\b(?:AIza[\w-]{35}|GOCSPX-[\w-]{20,}|ya29\.[\w-]{20,}|AQ\.Ab[\w-]{30,}|AAAA[\w-]{7}:[\w-]{100,}|\d{6,}-\w{32}\.apps\.googleusercontent\.com)"),
     ("SLACK_TOKEN", r"\b(?:xox[a-z][-.][\w.-]{10,}|xapp-[\w-]{10,})"),
-    ("WEBHOOK", r"https://(?:hooks\.slack\.com/(?:services|workflows|triggers)|(?:\w+\.)?discord(?:app)?\.com/api/webhooks|\w+\.webhook\.office\.com/webhookb2)/[\w/@-]+"),
+    ("WEBHOOK", r"https://(?:hooks\.slack\.com/(?:services|workflows|triggers)|(?:\w+\.)?discord(?:app)?\.com/api/webhooks|\w+\.webhook\.office\.com/webhookb2|hooks\.zapier\.com/hooks/catch)/[\w/@-]+"),
     ("DISCORD_TOKEN", r"\b[MNO][\w-]{23,25}\.[\w-]{6}\.[\w-]{27,}"),
-    ("TELEGRAM_TOKEN", r"\b\d{8,10}:[\w-]{35}(?![\w-])"),
-    ("FACEBOOK_TOKEN", r"\b(?:EAA[A-Z][A-Za-z0-9]{90,}|\d{15,16}\|[\w-]{27,40})"),
+    ("TELEGRAM_TOKEN", r"\b(?:\d{8,10}:[\w-]{35}|\d{5,16}:A[\w-]{34})(?![\w-])"),
+    ("FACEBOOK_TOKEN", r"\b(?:EAA[A-Z][A-Za-z0-9]{90,}|\d{15,16}[|%][\w-]{27,40})"),
     ("TWILIO_KEY", r"\b(?:AC|SK)[0-9a-fA-F]{32}\b"),
-    ("SENDGRID_KEY", r"\bSG\.[\w-]{22}\.[\w-]{43}"),
+    ("SENDGRID_KEY", r"\bSG\.(?:[\w-]{22}\.[\w-]{43}|[\w=.-]{66})"),
     ("SERVICE_TOKEN", r"\b(?:npm_[A-Za-z0-9]{36}|pypi-[\w-]{50,}|rubygems_[0-9a-f]{48}|shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}"
                       r"|do[opr]_v1_[0-9a-f]{64}|lin_api_\w{30,}|ntn_\w{30,}|sbp_\w{30,}|sb_secret_[\w-]{20,}|hv[sb]\.[\w-]{20,}"
                       r"|dapi[0-9a-f]{32}|dckr_[po]at_[\w-]{20,}|pscale_(?:tkn|pw|oauth)_[\w=.-]{32,}|PMAK-[0-9a-f]{24}-[0-9a-f]{34}"
@@ -81,8 +87,21 @@ TOKENS = [
                       r"|dp\.pt\.\w{43}|dt0c01\.\w{24}\.\w{64}|pul-[0-9a-f]{40}|pnu_\w{36}|HRKU-[\w-]{60}|fm[12]\w?_[\w+/=]{100,}"
                       r"|sq0(?:atp|csp)-[\w-]{22,}|EAAA[\w-]{60}|FLWSECK(?:_TEST)?-\w{12,}|LTAI\w{20}|AKCp\w{69}|sha256~[\w-]{43}"
                       r"|\w{14}\.atlasv1\.[\w=-]{60,}|pat\w{14}\.[0-9a-f]{64}|shippo_(?:live|test)_\w{40}|sgp_\w{40,}|ops_eyJ[\w+/=]{100,}"
-                      r"|A3-[A-Z0-9]{6}-[A-Z0-9-]{27,}|API-[A-Z0-9]{26}|EZ[AT]K\w{54}|v1\.0-[0-9a-f]{24}-[0-9a-f]{146}|tk-us-[\w-]{48})"),
-    ("JWT", r"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]*"),
+                      r"|A3-[A-Z0-9]{6}-[A-Z0-9-]{27,}|API-[A-Z0-9]{26}|EZ[AT]K\w{54}|v1\.0-[0-9a-f]{24}-[0-9a-f]{146}|tk-us-[\w-]{48}"
+                      r"|p8e-\w{32}|(?:sc|ext|scauth|authress)_\w{5,30}\.\w{4,6}\.acc[_-][\w-]{10,32}\.[\w+/=-]{30,}|duffel_(?:test|live)_[\w=-]{43}"
+                      r"|fio-u-[\w=-]{64}|[ps]at\.[\w-]{22}\.\w{24}\.\w{20}|s-s4t2(?:ud|af)-[0-9a-f]{64}|rdme_\w{70}|sm_[aps]at_\w{16}|tfp_[\w=.-]{59}"
+                      r"|s\.(?=[a-zA-Z]*\d)[A-Za-z0-9]{24}\b|t1\.[\w-]+\.[\w-]{80,}=*|(?:live|test)_(?:pub_)?[0-9a-f]{31,35}\b|live_[\w=-]{40}|(?:pub)?key-[0-9a-f]{32}"
+                      r"|[ps]k\.\w{60,}\.[\w-]{20,}|access-(?:sandbox|development|production)-[0-9a-f-]{36}|sl\.[\w=-]{100,}|dnkey-[\w=-]{26}-[\w=-]{52}"
+                      r"|[0-9a-f]{32}-us\d{1,2}\b|re_\w{8,}_\w{20,}|tskey-\w+-[\w-]{10,}|nfp_\w{30,}|rnd_\w{20,}|figd_[\w-]{30,}|AT(?:ATT3|CTT3|BB)[\w=-]{28,}"
+                      r"|CCIPAT_\w{20,}|bk[a-z]{2}_[0-9a-f]{40}|NR(?:AK|JS|II)-[\w-]{19,}|rzp_(?:live|test)_\w{14}|CFPAT-[\w-]{40,}|napi_\w{40,}|sq[pua]_[0-9a-f]{40}"
+                      r"|dp\.(?:st|ct|sa|scim|audit)\.[\w.-]{40,}|access_token\$(?:production|sandbox)\$\w+\$\w+)"),
+    ("JWT", r"\b(?:eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]*|ey[\w-]{17,}\.ey[\w/-]{17,}\.[\w/=-]*|ZXlK[\w+/=]{25,})"),
+    ("PASSWORD_HASH", r"(?:\$2[abxy]?\$\d\d\$[./A-Za-z0-9]{40,}|\$(?:1|5|6|7|y|apr1)\$[^\s:\"'$]{1,40}(?:\$[^\s:\"'$]{1,40}){0,2}\$[^\s:\"'$]{16,}"
+                      r"|\$argon2\w{1,2}\$[^\s\"'`:]{20,}|\$scrypt\$[^\s\"'`:]{20,}|\bpbkdf2_sha\d+\$\d+\$[^\s\"'`]{20,}|\{S?SHA\d*\}[\w+/=]{20,})"),
+    ("CRYPTO_KEY", r"\b(?:[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{100,}|0x[0-9a-fA-F]{64}\b)"),
+    ("WALLET", r"\b(?:0x[0-9a-fA-F]{40}|bc1[a-z0-9]{38,59})\b"),
+    ("SSN", r"(?<![\w-])(?!000|666|9)\d{3}-(?!00)\d\d-(?!0000)\d{4}(?![\w-])"),
+    ("MAC", r"(?i)(?<![\w:-])(?!(?:00[:-]){5}|(?:ff[:-]){5})[0-9a-f]{2}(?:([:-])[0-9a-f]{2})(?:\1[0-9a-f]{2}){4}(?![\w:-])"),
     ("CODICE_FISCALE", r"(?i)\b[A-Z]{6}\d{2}[A-EHLMPRST]\d{2}[A-Z]\d{3}[A-Z]\b"),
 ]
 # Segreti riconoscibili dal contesto: il gruppo "v" e' il valore.
@@ -96,6 +115,17 @@ CONTEXT = [
     ("SECRET", rf"(?i)=\"[\w.:-]{{0,40}}?{NAME}\"[^<>]{{0,100}}>\s*<value>\s*(?P<v>[^<\s]+)\s*</"),
     # stringhe di connessione e query string: ;Password=x;  ?api_key=x
     ("SECRET", rf"(?i)[;?&]\s*[\w-]{{0,40}}?{NAME}=(?P<v>[^\s;&\"'`(){{}}<>$]+)"),
+    ("SIGNED_URL", r"(?i)[?&](?:sig|signature|x-(?:amz|goog)-(?:signature|credential)|key|code)=(?P<v>[\w%.~+/=-]{8,})"),
+    ("SESSION", r"(?i)\b\w{0,20}(?:session|sessid|csrftoken)\w{0,10}=(?P<v>[\w%.-]{16,})"),
+    ("SSH_KEY", r"\b(?:ssh-(?:rsa|ed25519|dss)|ecdsa-sha2-\S{1,40})\s+(?P<v>AAAA[\w+/=]{20,}(?:[ \t]+[^\s\"'`]+)?)"),
+    ("PRIVATE_KEY", r"\bPrivate-Lines: \d+\r?\n(?P<v>[\w+/=\r\n]+)(?=\r?\nPrivate-MAC)"),
+    ("BYTES", r"(?:Uint8Array(?:\.from)?\(|\bbytes\(|\bbytearray\(|\A)\s*\[(?P<v>\s*(?:(?:0x)?[0-9a-fA-F]{1,3}\s*,\s*){15,}(?:0x)?[0-9a-fA-F]{1,3})\s*,?\s*\]"),
+    ("CLOUD_ACCOUNT", r"\barn:aws[\w-]*:[\w-]*:[\w-]*:(?P<v>\d{12}):"),
+    ("CLOUD_ACCOUNT", r"\b(?P<v>\d{12})\.dkr\.ecr\."),
+    ("USERNAME", r"(?:(?<![\w.])/home/|(?<![\w.])/Users/|\b[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/))(?!(?:user|username|name|runner|ubuntu|node|app|vagrant|pi|root|public|shared|default|circleci|linuxbrew|me|you|ec2-user)\b)(?P<v>[\w.-]{2,40})(?=[/\\\"'`\s])"),
+    ("INTERNAL_HOST", r"://(?:[^\s/@\"'`]{1,200}@)?(?!host\.docker|metadata\.google|[\w.-]{1,200}\.svc\b)(?P<v>[\w.-]{1,200}\.(?:internal|corp|intranet|lan|local|localdomain))(?![\w.-])"),
+    ("GPS", r"(?i)(?<![a-z])(?:lat|latitude|latitudine|lng|lon|long|longitude|longitudine)[\"']?\s*[:=]\s*[\"']?(?P<v>-?\d{1,3}\.\d{4,})"),
+    ("PARTITA_IVA", r"(?i)\bp(?:artita)?\.?[ _]?iva\b[^\w\r\n]{0,5}(?:IT)?(?P<v>\d{11})\b"),
     # riga di comando, Dockerfile, .netrc, SQL, PowerShell
     ("SECRET", rf"(?i)(?<![\w-])--[\w-]{{0,40}}?{NAME}[ \t=]+(?P<v>[^\s\"'`-][^\s\"'`]*)"),
     ("SECRET", rf"(?i)(?<![\w-])--[\w-]{{0,40}}?{NAME}[ \t=]+{QUOTED}"),
@@ -108,10 +138,14 @@ CONTEXT = [
     ("SECRET", rf"(?i)\bConvertTo-SecureString\s+(?:-String\s+)?{QUOTED}"),
     # auth=("utente", "valore"), HTTPBasicAuth("utente", "valore"), new Credentials("utente", "valore")
     ("SECRET", rf"(?i)(?:auth|credentials?)\w{{0,20}}\s*[=(:]\s*\(?\s*[\"'][^\"'\r\n]{{1,200}}[\"']\s*,\s*{QUOTED}"),
+    # login("utente", "valore"), mysqli_connect("host", "utente", "valore")
+    ("SECRET", rf"(?i)\b(?:login|log_in|sign_?in|authenticate)\(\s*[\"'][^\"'\r\n]{{1,200}}[\"']\s*,\s*{QUOTED}"),
+    ("SECRET", rf"(?i)(?:connect|mysqli|getConnection|PDO)\((?:\s*[\"'][^\"'\r\n]{{1,200}}[\"']\s*,){{2}}\s*{QUOTED}"),
+    ("SECRET", rf"(?i)\br[ow]community\s+{WORD}"),
     ("TELEFONO", r"(?i)(?:phone|telefono|cellulare|mobile|\btel)(?:[_-]?(?:number|numero|no))?\\?[\"']?\s*[:=]\s*\\?[\"']?(?P<v>\+?\d[\d ()/.-]{6,18}\d)(?!\w)"),
 ]
 # Cio' che puo' seguire un NAME. Si provano solo dove NAME compare: una scansione per tutte.
-END = r"\\?[\"']?"
+END = r"\\?[\"'`]?\**"  # anche **Password**: del Markdown
 AFTER_NAME = [
     # nome = "valore", nome: tipo = "valore", d["nome"] = "valore", nome == "valore", <nome attr="valore">
     rf"{END}\]?(?:\[\w*\])?\s*(?::\s*[\w.<>\[\]|?&]{{1,40}}\s*(?==))?(?:=>|:=|[!=]==?|=|:)\s*\(?\s*[bfru@]{{0,2}}{QUOTED}",
@@ -125,13 +159,46 @@ AFTER_NAME = [
     r">\s*(?P<v>[^<\s]{1,1000})\s*</",
     r":[ \t]*(?P<v>[^\s\"'`\\]{1,1000})\\?[\"'`]",  # "X-Api-Key: valore"
     r"(?<!token)\\?[\"']\s*:\s*(?P<v>\d{4,})",
+    rf"{END}\]?{ASSIGN}[bfru]{{0,2}}(?P<q>\"\"\"|'''|`)(?P<v>[^\"'`]{{1,5000}}?)(?P=q)",  # valore su piu' righe
     r"\s+(?:è|e'|is)\s+(?P<v>(?=\S*\d)[^\s\"'`]+)",
 ]
 CONFIG_AFTER_NAME = [
-    rf"{END}[ \t]*[=:][ \t]*{BARE}",
+    rf"{END}[ \t]*[=:]\**[ \t]*{BARE}",
+    r"[ \t]+(?P<v>(?=\S{0,200}\d)[^\s\"'`|]{6,})[ \t]*\r?$",  # AWS_SESSION_TOKEN valore
+    r"[ \t]*\|[ \t]*`?(?P<v>(?=[^\s|]{0,200}\d)[^\s|`]{4,})`?[ \t]*\|",  # tabella Markdown
     rf"{END}:[ \t]*[|>][+-]?[ \t]*\r?\n(?P<i>[ \t]+)(?P<v>\S[^\r\n]*(?:\r?\n(?P=i)[^\r\n]*)*)",
 ]
 COLLECTION = r"\s*(?::\s*[\w.<>\[\]|]{1,40}\s*(?==))?(?:=>|=|:)\s*(?P<body>\[[^\[\]]{1,2000}\]|\{[^{}]{1,2000}\})"
+
+# "a" + "b", oppure stringhe affiancate su righe diverse: il segreto continua
+CONTINUED = rf"(?:\s*[+.&]\s*(?:\\?\r?\n\s*)?|[ \t]*\\?\r?\n[ \t]*)[bfru]{{0,2}}{QUOTED}(?!\s*[:=])"
+
+# Nomi che da soli non bastano: conta solo un valore che sembra un token o un ID.
+VENDORS = (
+    "adafruit|adobe|airtable|algolia|alibaba|amplitude|anthropic|asana|atlassian|auth0|azure|beamer|bitbucket|bittrex|bugsnag|circleci|clerk"
+    "|cloudflare|cloudinary|codecov|coinbase|confluent|contentful|datadog|deepl|discord|docusign|drone_?ci|dropbox|elastic|etsy|facebook|fastly"
+    "|figma|finicity|finnhub|firebase|flickr|freshbooks|github|gitlab|gitter|gocardless|google|grafana|heroku|hubspot|infura|instagram|intercom"
+    "|jfrog|jira|kraken|kucoin|launchdarkly|linear|linkedin|lob|looker|mailchimp|mailgun|mapbox|mattermost|messagebird|mistral|mixpanel|netlify"
+    "|new_?relic|notion|nytimes|okta|onesignal|openai|openweather|pagerduty|paypal|pinecone|plaid|postmark|privateai|pusher|rapidapi|razorpay"
+    "|recaptcha|segment|sendbird|sendgrid|sentry|shopify|slack|snyk|sonar|spotify|squarespace|stripe|sumo|supabase|telegr|travis|trello|twilio"
+    "|twitch|twitter|typeform|vercel|yandex|youtube|zendesk|zoom"
+)
+WEAK_NAME = (
+    rf"(?i)(?P<n>(?:{VENDORS})[\w-]{{0,40}}|key(?:[_-]?\d+)?"
+    r"|(?:tenant|subscription|client|account|app|application|org|organi[sz]ation|customer|installation|workspace|directory|key|project)[_-]?id)"
+)
+PII_NAME = (
+    r"(?i)(?P<n>(?<![A-Za-z0-9])(?:ssn|vat|cf|dob|pec|iban|bban|nino)|social[ _-]?security|codice[ _-]?fiscale|partita[ _-]?iva|tax[ _-]?(?:id|code)|passport|passaporto"
+    r"|carta[ _-]?(?:di[ _-]?|d[ _-]?)?identit[aà]|identity[ _-]?card|id[ _-]?card|driv(?:er|ing)s?[ _-]?licen[sc]e|patente|targa|license[ _-]?plate"
+    r"|birth[ _-]?(?:date|day)|date[ _-]?of[ _-]?birth|(?:data[ _-]?(?:di[ _-]?)?)nascita|card[ _-]?(?:number|no)|numero[ _-]?carta|account[ _-]?number|routing[ _-]?number"
+    r"|address|indirizzo|street|residenza"
+    r"|(?:first|last|full|family|given)[ _-]?name|surname|cognome|nome[ _-]?completo|intestatario|card[ _-]?holder"
+    r"|user(?:[ _-]?name)?|db[ _-]?user|nome[ _-]?utente)(?:[ _-]?(?:number|numero|no|num|id|code|line\d?|\d))?"
+)
+# Colonne di un CSV da coprire per intero.
+COLUMN = re.compile("(?i)" + NAME + r"|" + PII_NAME.replace("(?i)", "").replace("?P<n>", "?:")
+                    + r"|^(?:nome|name|via|citt[aà]|city|e?-?mail|phone|telefono|cell\w*|mobile|zip|cap|user|login)$")
+CELL = re.compile(r'"(?P<a>(?:[^"]|"")*)"|(?P<b>[^,;\t\r\n"]*)')
 
 compiled = lambda rules: [re.compile("(?im)" + NAME + r) for r in rules]
 TOKENS = [(k, re.compile(p)) for k, p in TOKENS]
@@ -142,13 +209,24 @@ COLLECTION, = compiled([COLLECTION])
 ENV_LINE, = compiled([rf"={BARE}"])
 ENV_PREFIX = re.compile(r"[ \t]*(?:(?:export|ENV|ARG|-)[ \t]+)?[A-Z0-9_]*")
 NAME = re.compile("(?i)" + NAME)
+CONTINUED = re.compile(CONTINUED)
+WEAK_NAME, PII_NAME = re.compile(WEAK_NAME + "$"), re.compile(PII_NAME + "$")
+ASSIGNED = re.compile(r"(?<![\w-])(?P<n>[\w-]{2,80})" + END + r"\]?" + ASSIGN + "[bfru]{0,2}" + QUOTED)
+ASSIGNED_BARE = re.compile(r"(?<![\w-])(?P<n>[\w-]{2,80}(?: [\w-]{1,40}){0,3})" + END + r"[ \t]*[=:]\**[ \t]*")
+BARE = re.compile(BARE)
 QUOTED = re.compile(QUOTED)
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@(?!\d+\.\d)(?:[\w-]+\.)+(?!(?:png|jpe?g|gif|svg|webp|css|js)\b)[A-Za-z]{2,}\b")
 CARD = re.compile(r"\b(?:(?:[45]\d{3}|6(?:011|5\d\d)|2[2-7]\d\d)([ -]?)\d{4}\1\d{4}\1\d{4}|3[47]\d\d[ -]?\d{6}[ -]?\d{5})\b")
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)\b")
 PHONE = re.compile(r"(?<![^\s\"'`:>(,;=])\+[1-9]\d{0,2}[ .-]?\(?\d{2,4}\)?(?:[ .-]?\d{2,4}){2,4}(?![\w.])")
 IPV4 = re.compile(r"(?<![\w.])(?<![A-Za-z]/)\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)")
-RANDOM = re.compile(r"([\"'`])(?P<v>[A-Za-z0-9+/_=-]{24,200})\\?\1")
+PHONE_LOCAL = re.compile(r"(?<![\w.+-])(?:3\d\d[ .-]\d{3}[ .-]?\d{3,4}|\(\d{3}\) ?\d{3}-\d{4}|\d{3}-\d{3}-\d{4})(?![\w.-])")
+IPV6 = re.compile(r"(?<![\w:.])(?=[0-9A-Fa-f:]*\d)[0-9A-Fa-f]{1,4}:(?:[0-9A-Fa-f]{0,4}:){2,6}[0-9A-Fa-f]{0,4}(?![\w:.])")
+VAT_IT = re.compile(r"\bIT(\d{11})\b")
+RANDOM = re.compile(r"([\"'`])(?P<v>[A-Za-z0-9+/_=-]{20,200})\\?\1")
+RANDOM_BARE = re.compile(r"(?m)[:=][ \t]*(?P<v>[A-Za-z0-9+/_=-]{20,200})[ \t]*\r?$")
+CHECKSUM_BEFORE = re.compile(r"(?i)(?:hash|checksum|integrity|sha\d*|md5|digest|commit|rev|revision|h1|resolved)[\"'`]?\s*[:=(-]*\s*[\"'`]?$")
+LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "cargo.lock", "go.sum", "composer.lock", "gemfile.lock", "bun.lock"}
 
 # Riferimenti a variabili e valori finti: non sono segreti.
 NOT_SECRET = re.compile(
@@ -189,12 +267,75 @@ def public_ip(text, m):
         return False
 
 
+def mixing(s):
+    """Quante volte lettere e cifre si alternano dentro i pezzi: alto nei token, basso in slug e versioni."""
+    return sum(a.isdigit() != b.isdigit() for part in re.split(r"[\W_]+", s) for a, b in zip(part, part[1:]))
+
+
 def looks_random(s):
+    if PLACEHOLDER.search(s):
+        return False
     if re.fullmatch(r"[0-9a-f]{32,}|[0-9A-F]{32,}", s):
         return True
-    if re.match(r"sha\d+-", s) or ("/" in s and len(s) != 40 and not s.endswith("=")):
+    if re.match(r"sha\d+-", s) or re.fullmatch(r"[0-9a-fA-F-]{36}", s) or ("/" in s and len(s) != 40 and not s.endswith("=")):
         return False
-    return sum(c.isdigit() for c in s) >= 3 and s.lower() != s and s.upper() != s and len(set(s)) >= 14
+    digits = sum(c.isdigit() for c in s)
+    if len(set(s)) < 10 or s.isdigit():
+        return False
+    return digits >= 4 and mixing(s) >= 6 or len(s) >= 24 and digits >= 3 and s.lower() != s and s.upper() != s and len(set(s)) >= 14
+
+
+def looks_like_token(s):
+    """Per i nomi deboli (openai_x, cache_key): token, UUID o ID numerico lungo; non modelli, URL o versioni."""
+    if len(s) < 8 or PLACEHOLDER.search(s) or re.search(r"\s|://", s) or NOT_SECRET.fullmatch(s):
+        return False
+    if re.fullmatch(r"(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{12,}", s):
+        return True
+    digits, letters = sum(c.isdigit() for c in s), sum(c.isalpha() for c in s)
+    return digits >= 2 and letters >= 2 and (s.isalnum() or mixing(s) >= 4)
+
+
+def is_personal(name, value):
+    if NOT_SECRET.fullmatch(value):
+        return False
+    if re.search(r"(?i)address|indirizzo|street|residenza", name):
+        return bool(re.search(r"\d", value) and re.search(r"\w\s+\w", value) and "{" not in value)
+    if re.search(r"(?i)user|utente", name):
+        return bool(re.fullmatch(r"[\w.-]{4,}", value) and re.search(r"[\d.]", value))
+    if re.search(r"(?i)name|cognome|completo|intestatario|holder", name):
+        return bool(re.fullmatch(r"[A-ZÀ-Ý][\w'’.-]+(?: [A-ZÀ-Ý][\w'’.-]*){0,4}", value)
+                    and not re.search(r"(?i)name|nome|first|last|full|holder|string|user", value))
+    return len(value) >= 5 and bool(re.search(r"\d{2}", value))
+
+
+@functools.lru_cache(10_000)
+def name_kinds(name):
+    return bool(WEAK_NAME.search(name)), bool(PII_NAME.search(name))
+
+
+def assigned_kind(name, value):
+    weak, personal = name_kinds(name)
+    if weak and looks_like_token(value):
+        return "SERVICE_ID"
+    return "PERSONALE" if personal and is_personal(name, value) else None
+
+
+def csv_cells(text):
+    """Celle sotto le intestazioni sensibili."""
+    header, columns, column, pos = True, set(), 0, 0
+    while pos < len(text):
+        m = CELL.match(text, pos)
+        group = "a" if m["a"] is not None else "b"
+        if header and COLUMN.search(m[group].strip()):
+            columns.add(column)
+        elif not header and column in columns and len(m[group].strip()) > 1:
+            yield (*m.span(group), "CSV")
+        pos = m.end()
+        if pos < len(text):
+            column += 1
+            if text[pos] in "\r\n":
+                header, column = False, 0
+            pos += 1
 
 
 def unquoted_values(text, filename):
@@ -206,6 +347,8 @@ def unquoted_values(text, filename):
 def find(text, filename=""):
     """Lista di [inizio, fine, tipo] senza sovrapposizioni."""
     hits = [(m.start(), m.end(), kind) for kind, rx in TOKENS for m in rx.finditer(text)]
+    if filename.lower().endswith((".csv", ".tsv")):
+        hits += csv_cells(text)
     for kind, rx in CONTEXT:
         for m in rx.finditer(text):
             if is_real(m["v"], m.groupdict().get("n", "")):
@@ -215,6 +358,8 @@ def find(text, filename=""):
         for rx in AFTER_NAME:
             if (m := rx.match(text, name.start())) and is_real(m["v"], m["n"]):
                 hits.append((*m.span("v"), "SECRET"))
+                while "q" in rx.groupindex and (m := CONTINUED.match(text, m.end())):
+                    hits.append((*m.span("v"), "SECRET"))
         if m := COLLECTION.match(text, name.start()):  # api_keys = ["...", "..."]
             hits += [(*v.span("v"), "SECRET") for v in QUOTED.finditer(text, *m.span("body"))
                      if len(v["v"]) >= 8 and re.search(r"\d", v["v"]) and is_real(v["v"])]
@@ -233,7 +378,20 @@ def find(text, filename=""):
     hits += [(*m.span(), "IBAN") for m in IBAN.finditer(text) if iban_ok(m[0])]
     hits += [(*m.span(), "TELEFONO") for m in PHONE.finditer(text) if 9 <= sum(c.isdigit() for c in m[0]) <= 15]
     hits += [(*m.span(), "IP") for m in IPV4.finditer(text) if public_ip(text, m)]
-    hits += [(*m.span("v"), "RANDOM_STRING") for m in RANDOM.finditer(text) if looks_random(m["v"])]
+    hits += [(*m.span(), "TELEFONO") for m in PHONE_LOCAL.finditer(text)]
+    hits += [(*m.span(), "IP") for m in IPV6.finditer(text) if len(m[0]) > 11 and public_ip(text, m)]
+    hits += [(*m.span(1), "PARTITA_IVA") for m in VAT_IT.finditer(text) if luhn(m[1])]
+    hits += [(*m.span("v"), kind) for m in ASSIGNED.finditer(text) if (kind := assigned_kind(m["n"], m["v"]))]
+    end = 0
+    for name in ASSIGNED_BARE.finditer(text) if bare else ():
+        if name.start() >= end and any(name_kinds(name["n"])) and (m := BARE.match(text, name.end())):
+            if kind := assigned_kind(name["n"], m["v"]):
+                hits.append((*m.span("v"), kind))
+                end = m.end()
+    if Path(filename).name.lower() not in LOCKFILES:
+        for rx in (RANDOM, RANDOM_BARE) if bare else (RANDOM,):
+            hits += [(*m.span("v"), "RANDOM_STRING") for m in rx.finditer(text)
+                     if looks_random(m["v"]) and not CHECKSUM_BEFORE.search(text, max(0, m.start("v") - 40), m.start("v"))]
     return merge(text, hits)
 
 
@@ -341,7 +499,7 @@ def redact(texts, old={}):
     # Un segreto trovato in un punto viene cercato anche dove il contesto non lo rivela.
     if len(texts) > 1 and sum(map(len, texts.values())) > 500_000:
         # spawn: fork non e' sicuro mentre l'animazione gira in un altro thread
-        with ProcessPoolExecutor(min(4, os.cpu_count() or 1), multiprocessing.get_context("spawn")) as pool:
+        with ProcessPoolExecutor(min(8, os.cpu_count() or 1), multiprocessing.get_context("spawn")) as pool:
             found = dict(zip(texts, pool.map(find, texts.values(), texts, chunksize=4)))
     else:
         found = {name: find(text, name) for name, text in texts.items()}

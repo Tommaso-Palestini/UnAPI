@@ -215,6 +215,57 @@ class Test(unittest.TestCase):
             clean, rows = unapi.redact({name: text})
             self.assertEqual(unapi.redact(clean)[1], {}, (name, text))  # niente di sospetto rimasto
 
+    def test_services_people_and_infrastructure(self):
+        """(file, testo, parte che deve sparire)"""
+        hex_, b64 = "0a1b2c3d4e5f6789" * 4, "aB3dE5fG7hJ9kL1mN2pQ4rS6"
+        cases = [
+            # servizi e cloud
+            ("a.py", 'DATADOG_X = "k3j4h5g6f7d8s9a0"', "k3j4h5g6f7d8s9a0"), ("a.py", 'os.environ["DEEPL_KEY"] = "abcd1234"', "abcd1234"),
+            ("a.py", 'tenant_id = "0a1b2c3d-1111-2222-3333-444455556666"', "0a1b2c3d-1111-2222-3333-444455556666"),
+            ("a.tf", '"arn:aws:iam::123412341234:role/x"', "123412341234"), ("a.py", 'x = "k9f3h2v8q1w7e6r5t4y3u2"', "k9f3h2v8q1w7e6r5t4y3u2"),
+            ("a.yaml", f"foo: {b64}", b64), ("a.txt", f"https://b.s3.amazonaws.com/k?X-Amz-Signature={hex_}", hex_),
+            ("a.env", "STRIPE=abcd1234", "abcd1234"), ("a.txt", f"https://{hex_[:32]}@o1.ingest.sentry.io/5", None),
+            # password scritte in modi strani
+            ("a.py", 'password = "aaaa" + "abcd1234"', "abcd1234"), ("a.py", 'token = ("aaaa"\n  "abcd1234")', "abcd1234"),
+            ("a.py", 'secret = """\naaaa\nabcd1234\n"""', "abcd1234"), ("a.md", "**Password**: `abcd1234`", "abcd1234"),
+            ("a.md", "| password | abcd1234 |", "abcd1234"), ("a.php", 'mysqli_connect("h", "u", "abcd1234")', "abcd1234"),
+            ("a.py", 'passwort = "abcd1234"', "abcd1234"), ("a.py", 'contraseña = "abcd1234"', "abcd1234"), ("a.py", 'session_id = "abcd1234"', "abcd1234"),
+            # chiavi, hash e portafogli
+            ("shadow", f"root:$6$saltsalt${b64}:19000:0", b64), ("a.py", f'"$2b$12${(b64 * 3)[:53]}"', b64), ("a.js", f'"0x{hex_}"', hex_),
+            ("a.pub", f"ssh-rsa AAAA{b64} mario@pc", b64), ("a.pem", "-----BEGIN CERTIFICATE-----\nabcd1234\n-----END CERTIFICATE-----", "abcd1234"),
+            ("a.pem", "-----BEGIN RSA " + "PRIVATE KEY-----\nabcd1234\n", "abcd1234"), ("id.json", str(list(range(100, 164))), "100, 101"),
+            # rete e computer
+            ("a.txt", "http://db1.prod.internal:80/", "db1.prod.internal"), ("a.txt", "2a00:1450:4002:1234::200e", "2a00:1450:4002:1234::200e"),
+            ("a.txt", "00:1A:2B:3C:4D:5E", "00:1A:2B:3C:4D:5E"), ("a.py", 'p = "/home/mrossi/dev/x"', "mrossi"), ("a.py", r'p = "C:\\Users\\mrossi\\x"', "mrossi"),
+            # persone
+            ("a.py", 'first_name = "Mario"', "Mario"), ("a.json", '{"username": "mrossi85"}', "mrossi85"), ("a.py", 'indirizzo = "Via Roma 12, Milano"', "Via Roma 12, Milano"),
+            ("a.txt", "data di nascita: 12/04/1985", "12/04/1985"), ("a.py", 'passport_number = "YA1234567"', "YA1234567"), ("a.txt", "SSN: 123-45-6789", "123-45-6789"),
+            ("a.txt", "P.IVA 12345678903", "12345678903"), ("a.json", '{"latitude": 41.123456}', "41.123456"), ("a.txt", "333 1234567", "333 1234567"),
+        ]
+        for name, text, secret in cases:
+            clean, rows = unapi.redact({name: text})
+            self.assertTrue(rows, (name, text))
+            self.assertNotIn(secret or hex_[:32], clean[name], (name, text))
+            self.assertEqual(unapi.redact(clean)[1], {}, (name, text))
+
+    def test_csv_columns(self):
+        text = 'id,Nome,password,"indirizzo",note\r\n1,Mario,abc,"Via Roma, 1",ok\r\n2,Anna,"x""y",Via Po,ciao\r\n'
+        clean, rows = unapi.redact({"utenti.csv": text})
+        self.assertEqual({v[0] for v in rows.values()}, {"Mario", "abc", "Via Roma, 1", "Anna", 'x""y', "Via Po"})
+        self.assertTrue(clean["utenti.csv"].startswith('id,Nome,password,"indirizzo",note\r\n1,__UNAPI_'))
+
+    def test_code_stays_readable(self):
+        for name, text in [
+            ("a.py", 'openai_model = "gpt-4o-2024-08-06"'), ("a.py", 'anthropic_model = "claude-3-5-sonnet-20241022"'),
+            ("a.py", 'id = "0a1b2c3d-1111-2222-3333-444455556666"'), ("a.js", 'slug = "release-2024-12-03-new-login-page"'),
+            ("a.js", 'key: "ArrowLeft"'), ("a.py", 'first_name = "First name"'), ("a.py", 'username = "admin"'), ("a.py", 'address = "0x1f"'),
+            ("a.cpp", "std::vector<a::b> x;"), ("a.txt", "ore 12:30:45"), ("a.js", 'fetch("/users/profile")'), ("a.txt", "http://localhost:8080/x"),
+            ("package-lock.json", '"integrity": "sha512-aB3dE5fG7hJ9kL1mN2pQ4rS6=="'), ("go.sum", "x v1 h1:aB3dE5fG7hJ9kL1mN2pQ4rS6="),
+            ("a.json", '{"gitHead": "x", "checksum": "0a1b2c3d4e5f67890a1b2c3d4e5f6789"}'), ("a.ts", "type A = { token: string | null };"),
+            ("a.py", 'github_url = "https://github.com/a/b2c3"'), ("a.css", "color: #a1b2c3;"),
+        ]:
+            self.assertEqual(unapi.redact({name: text})[1], {}, (name, text))
+
     def test_detection(self):
         yes = ['const char password[] = "abcd1234";', 'let apiKey: String = "abcd1234"', '{"client_secret": "abcd1234"}',
                "define('DB_PASSWORD', 'abcd1234');", 'os.getenv("API_KEY", "abcd1234")', "<password>abcd1234</password>",

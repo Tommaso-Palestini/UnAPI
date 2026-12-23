@@ -1,10 +1,12 @@
 """python3 -m unittest   (le chiavi finte sono spezzate per non far scattare gli scanner di segreti)"""
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import unapi
 
@@ -44,8 +46,8 @@ def other():
 SECRETS = [AWS, OPENAI, STRIPE, "MIIabc123", "hunter2!", "s3cr3tPw", "Qwerty99", "abc#123xyz", "plainpw", "mario.rossi"]
 
 
-def run(*args, stdin=b"", cwd=None, home="/home-inesistente"):  # mai le parole salvate di chi lancia i test
-    return subprocess.run([sys.executable, TOOL, *map(str, args)], input=stdin, capture_output=True, cwd=cwd, env={**os.environ, "HOME": str(home)})
+def run(*args, stdin=b"", cwd=None):
+    return subprocess.run([sys.executable, TOOL, *map(str, args)], input=stdin, capture_output=True, cwd=cwd)
 
 
 class Test(unittest.TestCase):
@@ -53,7 +55,10 @@ class Test(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.src = self.tmp / "proj"
+        self.src, self.home = self.tmp / "proj", self.tmp / "casa"
+        home = patch.dict(os.environ, HOME=str(self.home))  # mai le parole e i segreti veri di chi lancia i test
+        home.start()
+        self.addCleanup(home.stop)
         for name, text in FILES.items():
             path = self.src / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -65,6 +70,9 @@ class Test(unittest.TestCase):
         (self.src / ".git" / "config").write_text("x")
         (self.src / "logo.png").write_bytes(b"\x89PNG\0")
         self.clean, self.txt = self.tmp / "proj_clean", self.tmp / "proj_secrets.txt"
+
+    def store(self):
+        return sorted((self.home / unapi.STORE).glob("*"))
 
     def test_project_roundtrip(self):
         r = run("extract", self.src)
@@ -93,6 +101,7 @@ class Test(unittest.TestCase):
         r = run("apialize", self.clean, self.txt)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(app.read_text(), "# nuova riga\n" + FILES["app.py"])
+        self.assertFalse(self.txt.exists())
         for p in self.src.rglob("*"):
             if p.is_file() and p.name not in ("app.py", "store.p12") and ".git" not in p.parts:
                 self.assertEqual((self.clean / p.relative_to(self.src)).read_bytes(), p.read_bytes(), p)
@@ -107,7 +116,7 @@ class Test(unittest.TestCase):
         code = f'function f() {{\n  return "{OPENAI}";\n}}\n'.encode()
         clean = run("-", stdin=code, cwd=self.tmp).stdout
         self.assertNotIn(OPENAI.encode(), clean)
-        txt = self.tmp / unapi.LISTING
+        txt, = self.store()
         self.assertEqual(run("apialize", "-", txt, stdin=clean).stdout, code)
         r = run("apialize", "-", txt, stdin=b"vuoto")
         self.assertEqual(r.returncode, 1)
@@ -117,12 +126,14 @@ class Test(unittest.TestCase):
         return {p: p.read_bytes() for p in self.src.rglob("*") if p.is_file() and p.name != unapi.LISTING}
 
     def test_in_place(self):
-        before, txt = self.snapshot(), self.src / unapi.LISTING
+        before = self.snapshot()
         (self.src / "app.py").chmod(0o755)
-        for _ in range(2):  # il secondo giro riusa gli stessi placeholder
+        for _ in range(2):
             r = run(cwd=self.src)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn(b".gitignore", r.stderr)
+            txt, = self.store()
+            self.assertFalse((self.src / unapi.LISTING).exists())
+            self.assertEqual((txt.stat().st_mode & 0o777, txt.parent.stat().st_mode & 0o777), (0o600, 0o700))
             dirty = b"".join(b for p, b in self.snapshot().items()).decode("latin-1")
             for s in SECRETS:
                 self.assertNotIn(s, dirty)
@@ -131,10 +142,11 @@ class Test(unittest.TestCase):
             self.assertEqual(txt.read_bytes(), rows)
             r = run("apialize", cwd=self.src)
             self.assertEqual((r.returncode, self.snapshot()), (0, before), r.stderr)
+            self.assertEqual(self.store(), [])  # rimesso tutto: i segreti non restano in giro
+            self.assertEqual(rows.count(b"\n"), len({m for m in re.findall(rb"(?m)^__UNAPI_\w+", rows)}) + 1)
         self.assertEqual((self.src / "app.py").stat().st_mode & 0o777, 0o755)
-        self.assertEqual(rows.count(b"\n"), len(unapi.load_secrets(txt)) + 1)
-        r = run("apialize", cwd=self.src)  # gia' ripristinato: nessun falso avviso
-        self.assertEqual((r.returncode, b"mancante" in r.stderr), (0, False))
+        self.assertEqual(run("apialize", cwd=self.src).returncode, 1)  # niente da rimettere
+        self.assertEqual(self.snapshot(), before)
 
     def test_in_place_one_file_at_a_time(self):
         before = self.snapshot()
@@ -258,6 +270,152 @@ class Test(unittest.TestCase):
                              ("curl \\\n  --user='ab:abcd1234' x", "abcd1234"), ('access = "Ug7bgVnHZ-Nm"', "Ug7bgVnHZ-Nm")]:
             self.assertNotIn(secret, unapi.redact({"a.sh": text})[0]["a.sh"], text)
 
+    def test_progress_line(self):
+        p = unapi.Progress()
+        self.assertEqual(p.line(), "")
+        p.phase("2/4 analisi", 200)
+        self.assertEqual(p.line(), "2/4 analisi   [--------]   0%")
+        p.step(100)
+        p.start -= 65
+        self.assertEqual(p.line(), "2/4 analisi   [####----]  50% ancora 1m 05s")
+        p.step(100)
+        self.assertEqual(p.line(), "2/4 analisi   [########] 100% ancora 0s")
+        with patch.object(unapi, "PROGRESS", p):  # ogni file conta per intero, una volta sola
+            p.phase("x", 1)
+            unapi.find("a" * 1000, "a.py")
+        self.assertAlmostEqual(p.done, 1000)
+
+    def test_interrupt(self):
+        """Ctrl+C si ferma tra un file e l'altro, dice a che punto era e il rilancio completa."""
+        before, cwd = self.snapshot(), os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(self.src)
+
+        class StopAfterTwo(unapi.Progress):
+            def step(self, n=1):
+                super().step(n)
+                self.stop = self.label in ("4/4 scrittura", "ripristino") and self.done == 2
+
+        for command, note in ((lambda: unapi.unapi("."), "puliti 3 file su"), (lambda: unapi.apialize("."), "controllati 2 file su")):
+            start = self.snapshot()
+            with patch.object(unapi, "PROGRESS", StopAfterTwo()) as p:
+                self.assertRaises(KeyboardInterrupt, command)
+            self.assertIn(note, p.note)
+            now = self.snapshot()
+            self.assertTrue(0 < sum(now[f] != start[f] for f in start) < len(start))
+            run(cwd=self.src)  # il rilancio finisce la pulizia
+            for s in SECRETS:
+                self.assertNotIn(s, b"".join(self.snapshot().values()).decode("latin-1"))
+        self.assertEqual(run("apialize", cwd=self.src).returncode, 0)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_secrets_file_is_deleted_only_when_everything_is_back(self):
+        before = self.snapshot()
+        keeps = lambda *args: (run("apialize", *args, cwd=self.src), self.assertEqual(len(self.store()), 1, args))
+        run(cwd=self.src)
+        keeps("app.py")  # un file solo
+        keeps("src")  # una sottocartella
+        keeps("-")
+        # un file portato fuori: il suo placeholder non e' tornato, anche se lo stesso valore e' altrove
+        (self.src / "copia.py").write_text(f'KEY = "{AWS}"\n')
+        run(cwd=self.src)
+        (self.src / "copia.py").rename(self.tmp / "copia.py")
+        keeps()
+        (self.tmp / "copia.py").rename(self.src / "copia.py")
+        if os.getuid():
+            (self.src / "copia.py").chmod(0)
+            self.assertIn(b"copia.py", run("apialize", cwd=self.src).stderr)
+            self.assertEqual(len(self.store()), 1)
+            (self.src / "copia.py").chmod(0o644)
+        run("apialize", cwd=self.src)
+        self.assertEqual(self.store(), [])
+        self.assertEqual((self.src / "copia.py").read_text(), f'KEY = "{AWS}"\n')
+        (self.src / "copia.py").unlink()
+        self.assertEqual(self.snapshot(), before)
+
+        empty = self.tmp / "appunti.txt"  # un file qualsiasi indicato per sbaglio non va cancellato
+        empty.write_text("# appunti\n")
+        run("apialize", ".", empty, cwd=self.src)
+        self.assertTrue(empty.exists())
+
+    def test_old_listing_and_moved_folder(self):
+        before = self.snapshot()
+        run(cwd=self.src)
+        local = self.src / unapi.LISTING
+        self.store()[0].rename(local)  # progetto pulito con la versione precedente
+        (self.src / "nuovo.py").write_text('password = "abcd1234"')
+        run(cwd=self.src)
+        self.assertFalse(local.exists())
+        self.assertIn(b"hunter2!", self.store()[0].read_bytes())
+        self.store()[0].rename(local)
+        self.assertEqual(run("apialize", cwd=self.src).returncode, 0)  # apialize lo legge anche li'
+        self.assertFalse(local.exists())
+        self.assertEqual((self.src / "nuovo.py").read_text(), 'password = "abcd1234"')
+        (self.src / "nuovo.py").unlink()
+        self.assertEqual(self.snapshot(), before)
+
+        run(cwd=self.src)
+        moved = self.src.rename(self.tmp / "rinominata")
+        r = run("apialize", cwd=moved)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(str(self.store()[0]).encode(), r.stderr)  # dice dove cercare
+        self.assertEqual(run("apialize", ".", self.store()[0], cwd=moved).returncode, 0)
+        self.assertEqual((moved / "app.py").read_text(), FILES["app.py"])
+        self.assertEqual(self.store(), [])
+
+    def test_check(self):
+        before = self.snapshot()
+        r = run("--check", cwd=self.src)
+        self.assertEqual((r.returncode, self.snapshot(), self.store()), (1, before, []))
+        self.assertIn(b"app.py, riga 2: AWS_KEY", r.stdout)
+        for s in SECRETS:
+            self.assertNotIn(s.encode(), r.stdout + r.stderr)
+        self.assertEqual(run("--check", "-", stdin=b'password = "abcd1234"').returncode, 1)
+        run(cwd=self.src)
+        r = run("--check", cwd=self.src)
+        self.assertEqual((r.returncode, r.stdout), (0, b""), r.stderr)
+
+    def test_select(self):
+        n = lambda *kinds: " ".join(str(i) for i, (_, k) in enumerate(unapi.CATEGORIES, 1) if k & set(kinds)).encode() + b"\n"
+        (self.src / "build").mkdir()
+        (self.src / "build/out.js").write_text('password = "abcd1234"')
+        before = self.snapshot()
+        for args, stdin in ((["--select"], b"99\n"), (["--select"], b"email\n"), (["-", "--select"], b"1\n"), (["--spec", "x", "-s", "--select"], b"\n")):
+            self.assertNotEqual(run(*args, cwd=self.src, stdin=stdin).returncode, 0)
+            self.assertEqual(self.snapshot(), before)
+
+        r = run("--select", cwd=self.src, stdin=n("EMAIL", "BUILD"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(b"build/", r.stderr)  # dichiarata tra i NON controllati
+        self.assertEqual((self.src / "build/out.js").read_text(), 'password = "abcd1234"')
+        self.assertIn("mario.rossi@azienda.it", (self.src / "conf.yaml").read_text())
+        dirty = b"".join(b for p, b in self.snapshot().items() if p.parent.name != "build").decode("latin-1")
+        for s in SECRETS[:-1]:
+            self.assertNotIn(s, dirty)
+        r = run("--select", cwd=self.src, stdin=b"\n")  # invio: toglie anche il resto
+        self.assertNotIn(b"mario.rossi", b"".join(self.snapshot().values()))
+        self.assertNotIn("abcd1234", (self.src / "build/out.js").read_text())
+        run("apialize", cwd=self.src)
+        self.assertEqual(self.snapshot(), before)
+
+        run("extract", self.src, "--select", stdin=n("EMAIL", "BUILD"))
+        self.assertFalse((self.clean / "build").exists())
+        self.assertIn("mario.rossi@azienda.it", (self.clean / "conf.yaml").read_text())
+
+    def test_select_never_uncovers_other_kinds(self):
+        # l'email lasciata si sovrappone alla password, che va tolta comunque
+        text = 'password = "a.b@azienda.it"\nx = "c.d@azienda.it"\n'
+        clean = unapi.redact({"a.py": text}, keep={"EMAIL"})[0]["a.py"]
+        self.assertNotIn("a.b@", clean)
+        self.assertIn("c.d@azienda.it", clean)
+        # anche con l'analisi in piu' processi
+        texts = {f"{i}.py": text + "# riga\n" * 40_000 for i in range(2)}
+        for clean in unapi.redact(texts, keep={"EMAIL"})[0].values():
+            self.assertTrue("a.b@" not in clean and "c.d@azienda.it" in clean)
+        # ogni tipo sta in una voce sola: nessuno resta fuori dall'elenco
+        kinds = {k for k, _ in unapi.TOKENS + unapi.CONTEXT} | set(re.findall(r', "([A-Z_]+)"\)', TOOL.read_text())) | {"SERVICE_ID", "PERSONALE", "SECRET", "BUILD"}
+        self.assertEqual(sorted(kinds - {"PAROLA"}), sorted(k for _, c in unapi.CATEGORIES for k in c))
+
     def test_split_words(self):
         for spec, words in [("a/ b/c d", ["a", " b", "c d"]), ("/ cappero/", [" cappero"]), (r"x\/y/z", ["x/y", "z"]), ("a//a/", ["a"])]:
             self.assertEqual(unapi.split_words(spec), words)
@@ -305,13 +463,13 @@ class Test(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
 
     def test_saved_words(self):
-        home, before = self.tmp / "casa", self.snapshot()
-        go = lambda *args, **kw: run(*args, cwd=self.src, home=home, **kw)
+        before = self.snapshot()
+        go = lambda *args, **kw: run(*args, cwd=self.src, **kw)
         self.assertEqual(go("--spec", "-s", "/ charge/Client/").returncode, 0)
         self.assertEqual(go("--spec", "login", "-s").returncode, 0)  # si aggiungono, in qualsiasi ordine
         r = go("--spec", "-s", stdin=b"\n")  # senza parole le mostra; invio non cambia nulla
         self.assertIn(b'" charge", "Client", "login"', r.stdout)
-        saved = home / unapi.SAVED
+        saved = self.home / unapi.SAVED
         self.assertEqual((saved.read_text(), saved.stat().st_mode & 0o777), (" charge\nClient\nlogin\n", 0o600))
         self.assertNotEqual(go("app.py", "--spec", "-s", "x").returncode, 0)
         self.assertEqual(self.snapshot(), before)  # salvare non tocca il progetto
@@ -332,7 +490,7 @@ class Test(unittest.TestCase):
         for args in (["--help"], ["-h"], ["apialize", "--help"], ["extract", "--help"]):
             r = run(*args, cwd=self.src)
             self.assertEqual(r.returncode, 0)
-            for word in ("unapi extract", "--spec", "apialize app.py", "install"):
+            for word in ("unapi extract", "--check", "--spec", "apialize app.py", "install"):
                 self.assertIn(word.encode(), r.stdout)
         self.assertEqual(self.snapshot(), before)
 

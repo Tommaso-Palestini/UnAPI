@@ -2,10 +2,18 @@
 """UnAPI: toglie chiavi, token e dati sensibili dal codice e poi li rimette.
 
 PULIRE
-  unapi                        la cartella corrente, sul posto; i segreti vanno in ./unapi_secrets.txt
+  unapi                        la cartella corrente, sul posto; i segreti vanno in ~/.local/share/unapi
   unapi app.py                 un solo file (o una sola cartella)
   unapi -                      un pezzo di codice da stdin:  cat pezzo.js | unapi -
   unapi extract progetto/      senza toccare l'originale: crea progetto_clean/ e progetto_secrets.txt
+
+CONTROLLARE
+  unapi --check                elenca file, riga e tipo dei segreti senza modificare niente ne' mostrarli
+                               esce con 1 se ne trova, 0 se e' pulito; vale anche con un file o con -
+
+SCEGLIERE COSA TOGLIERE
+  unapi --select               mostra l'elenco e chiede cosa lasciare nel codice; senza, toglie tutto
+                               vale anche con un file e con extract
 
 PAROLE SCELTE DA TE
   unapi --spec "Mario Rossi/ acme/progetto-x"
@@ -19,7 +27,7 @@ PAROLE SCELTE DA TE
   unapi --spec -s              mostra quelle salvate e ne chiede altre
 
 RIMETTERE
-  apialize                     tutta la cartella corrente, da ./unapi_secrets.txt
+  apialize                     tutta la cartella corrente; se torna tutto, cancella per sempre il file dei segreti
   apialize app.py              un solo file
   apialize -                   un pezzo di codice da stdin
   apialize progetto_clean/ progetto_secrets.txt
@@ -34,7 +42,9 @@ Il file dei segreti contiene le chiavi in chiaro: non condividerlo e non cancell
 import argparse
 import codecs
 import functools
+import hashlib
 import ipaddress
+import itertools
 import json
 import math
 import mimetypes
@@ -50,10 +60,30 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
-LISTING = "unapi_secrets.txt"
+STORE = ".local/share/unapi"
+LISTING = "unapi_secrets.txt"  # dove stavano i segreti fino a dicembre 2026: si legge ancora e si sposta in STORE
 HEADER = "# placeholder\tvalore\triga\tfunzione\tfile\ttipo\n"
 SAVED = ".config/unapi/parole.txt"
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__"}
+BUILD_DIRS = {"build", "dist", "target", "coverage", "Pods", ".dart_tool", ".gradle", ".next", ".nuxt", ".expo", ".astro", ".svelte-kit", ".turbo"}
+# Voci di --select. Un tipo che non compare qui viene tolto sempre.
+CATEGORIES = [
+    ("password e segreti", {"SECRET", "URL_PASSWORD", "URL_USER", "AUTH_HEADER", "SESSION", "PASSWORD_HASH"}),
+    ("chiavi API e token di servizi", {
+        "AWS_KEY", "AZURE_SECRET", "GITHUB_TOKEN", "GITLAB_TOKEN", "AI_API_KEY", "STRIPE_KEY", "GOOGLE_KEY", "SLACK_TOKEN", "WEBHOOK", "DISCORD_TOKEN",
+        "TELEGRAM_TOKEN", "FACEBOOK_TOKEN", "TWILIO_KEY", "SENDGRID_KEY", "SERVICE_TOKEN", "JWT", "SIGNED_URL"}),
+    ("chiavi crittografiche, certificati e wallet", {"PRIVATE_KEY", "PEM", "SSH_KEY", "CRYPTO_KEY", "WALLET", "BYTES"}),
+    ("stringhe casuali che sembrano token", {"RANDOM_STRING"}),
+    ("ID di account e servizi", {"SERVICE_ID", "CLOUD_ACCOUNT"}),
+    ("email", {"EMAIL"}),
+    ("telefoni", {"TELEFONO"}),
+    ("persone e documenti", {"PERSONALE", "GPS", "CODICE_FISCALE", "PARTITA_IVA", "SSN"}),
+    ("carte di credito e IBAN", {"CARTA", "IBAN"}),
+    ("colonne sensibili dei CSV, password comprese", {"CSV"}),
+    ("nome utente nei percorsi (/home/mario/)", {"USERNAME"}),
+    ("IP, MAC e nomi di server", {"IP", "MAC", "INTERNAL_HOST", "CLOUD_HOST"}),
+    ("cartelle di build (build, dist, Pods...): lasciarle fa risparmiare tempo", {"BUILD"}),
+]
 # In questi file `password = x` senza virgolette e' una variabile, in tutti gli altri e' un valore.
 CODE_EXT = set(
     ".py .pyi .js .mjs .cjs .jsx .ts .tsx .vue .svelte .java .kt .kts .groovy .gradle .scala .c .h .cc .cpp .hpp"
@@ -398,14 +428,54 @@ def kubernetes_secrets(text):
         start += len(doc)
 
 
-def find(text, filename=""):
-    """Lista di [inizio, fine, tipo] senza sovrapposizioni."""
-    hits = [(m.start(), m.end(), kind) for kind, rx in TOKENS for m in rx.finditer(text)]
+class Progress:
+    """Avanzamento mostrato sotto il fantasma. step() e' anche il punto in cui Ctrl+C ferma il lavoro."""
+    label, total, done, start = "", 0, 0, 0.0
+    shared = None  # contatore comune ai processi dell'analisi
+    stop, note = False, ""  # note: cosa dire se si interrompe adesso
+
+    def phase(self, label, total):
+        self.step(0)
+        self.label, self.total, self.done, self.start = label, total, 0, time.monotonic()
+
+    def step(self, n=1):
+        if self.stop:
+            raise KeyboardInterrupt
+        if self.shared:
+            with self.shared.get_lock():
+                self.shared.value += n
+        else:
+            self.done += n
+
+    def line(self):
+        if not self.total:
+            return ""
+        shared = self.shared  # get_obj: senza lock, un processo morto non deve bloccare lo schermo
+        part = min(1, (shared.get_obj().value if shared else self.done) / self.total)
+        left = round((time.monotonic() - self.start) * (1 - part) / part) if part > 0.05 else None
+        eta = "" if left is None else f" ancora {left // 60}m {left % 60:02}s" if left >= 60 else f" ancora {left}s"
+        return f"{self.label:<13} [{'#' * int(part * 8):-<8}] {int(part * 100):3}%{eta}"
+
+
+PROGRESS = Progress()
+
+
+def share_progress(counter):
+    PROGRESS.shared = counter
+
+
+def find(text, filename="", keep=frozenset()):
+    """Lista di [inizio, fine, tipo] senza sovrapposizioni, esclusi i tipi in `keep`."""
+    hits, tick = [], len(text) * 0.7 / (len(TOKENS) + len(CONTEXT))  # le regole qui sotto sono circa il 70% del tempo
+    for kind, rx in TOKENS:
+        hits += [(m.start(), m.end(), kind) for m in rx.finditer(text)]
+        PROGRESS.step(tick)
     if filename.lower().endswith((".csv", ".tsv")):
         hits += csv_cells(text)
     if "kind:" in text and "ecret" in text:
         hits += kubernetes_secrets(text)
     for kind, rx in CONTEXT:
+        PROGRESS.step(tick)
         if kind == "CLOUD_HOST" and not CLOUD_DOMAIN.search(text):  # regola lenta, serve di rado
             continue
         for m in rx.finditer(text):
@@ -450,7 +520,9 @@ def find(text, filename=""):
         for rx in (RANDOM, RANDOM_BARE) if bare else (RANDOM,):
             hits += [(*m.span("v"), "RANDOM_STRING") for m in rx.finditer(text)
                      if looks_random(m["v"]) and not CHECKSUM_BEFORE.search(text, max(0, m.start("v") - 40), m.start("v"))]
-    return merge(text, hits)
+    PROGRESS.step(len(text) * 0.3)
+    # prima di merge: un'email lasciata non deve portarsi dietro la password che le si sovrappone
+    return merge(text, [h for h in hits if h[2] not in keep])
 
 
 def merge(text, hits):
@@ -541,14 +613,14 @@ def encode(text, codec="utf-8"):
     return text.encode(codec, "surrogateescape")
 
 
-def walk(root, skipped=None):
+def walk(root, skipped=None, skip_dirs=SKIP_DIRS):
     if root.is_file():
         yield root
         return
     for folder, dirs, files in os.walk(root):
         if skipped is not None:
-            skipped += [os.path.join(folder, d) for d in dirs if d in SKIP_DIRS or os.path.islink(os.path.join(folder, d))]
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+            skipped += [os.path.join(folder, d) for d in dirs if d in skip_dirs or os.path.islink(os.path.join(folder, d))]
+        dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
         yield from (Path(folder, f) for f in sorted(files))
 
 
@@ -558,15 +630,23 @@ def word_pattern(words):
     return re.compile(f"{PLACEHOLDER.pattern}|(?P<w>{words})", re.I)
 
 
-def redact(texts, old={}, words=()):
+def redact(texts, old={}, words=(), keep=frozenset()):
     """{nome: testo} -> ({nome: testo pulito}, {placeholder: (valore, riga, funzione, nome, tipo)})"""
     # Un segreto trovato in un punto viene cercato anche dove il contesto non lo rivela.
-    if len(texts) > 1 and sum(map(len, texts.values())) > 500_000:
+    size = sum(map(len, texts.values()))
+    PROGRESS.phase("2/4 analisi", size)
+    if len(texts) > 1 and size > 500_000:
         # spawn: fork non e' sicuro mentre l'animazione gira in un altro thread
-        with ProcessPoolExecutor(min(8, os.cpu_count() or 1), multiprocessing.get_context("spawn")) as pool:
-            found = dict(zip(texts, pool.map(find, texts.values(), texts, chunksize=4)))
+        context = multiprocessing.get_context("spawn")
+        PROGRESS.shared = context.Value("d", 0)
+        order = sorted(texts, key=lambda name: -len(texts[name]))  # prima i grandi: nessuno resta da solo in fondo
+        try:
+            with ProcessPoolExecutor(min(8, os.cpu_count() or 1), context, share_progress, (PROGRESS.shared,)) as pool:
+                found = dict(zip(order, pool.map(find, map(texts.get, order), order, itertools.repeat(keep))))
+        finally:
+            PROGRESS.shared = None
     else:
-        found = {name: find(text, name) for name, text in texts.items()}
+        found = {name: find(text, name, keep) for name, text in texts.items()}
     values = {texts[name][s:e] for name, hits in found.items() for s, e, _ in hits}
     values = sorted((v for v in values if len(v) >= 8 and re.search(r"\d|[^\w\s]|[a-z][A-Z]", v)), key=len, reverse=True)
     known = re.compile("|".join(map(re.escape, values))) if values else None
@@ -583,7 +663,9 @@ def redact(texts, old={}, words=()):
     shared = {row[0]: tag for tag, row in old.items() if row[4] == "PAROLA"}
 
     run, rows, clean = secrets.token_hex(3), {}, {}
+    PROGRESS.phase("3/4 pulizia", size)
     for name, text in texts.items():
+        PROGRESS.step(len(text))
         lines, out, pos = text.split("\n"), [], 0
         extra = [(*m.span(), "SECRET") for m in known.finditer(text)] if known else []
         if chosen:
@@ -642,6 +724,12 @@ def write_secrets(path, rows):
     write_atomic(path, encode("".join(out)))
 
 
+def private_listing():
+    """File dei segreti della cartella corrente: fuori dal progetto, cosi' chi lo legge non trova le chiavi."""
+    here = Path.cwd()
+    return Path.home() / STORE / f"{here.name[:60]}-{hashlib.sha256(os.fsencode(here)).hexdigest()[:12]}.txt"
+
+
 def load_secrets(path):
     rows = {}
     text = path.read_bytes().decode("utf-8-sig", "surrogateescape")
@@ -657,10 +745,13 @@ def load_secrets(path):
     return rows
 
 
-def collect(src, base):
+def collect(src, base, keep=frozenset()):
     """Legge i file di `src`; i nomi sono relativi a `base`."""
     paths, texts, codec_of, media, omitted, skipped = {}, {}, {}, [], [], []
-    for path in walk(src, skipped):
+    files = list(walk(src, skipped, SKIP_DIRS | BUILD_DIRS if "BUILD" in keep else SKIP_DIRS))
+    PROGRESS.phase("1/4 lettura", len(files))
+    for path in files:
+        PROGRESS.step()
         name = os.path.relpath(path, base)
         paths[name] = path
         try:
@@ -679,6 +770,21 @@ def collect(src, base):
 def report(title, names):
     if names:
         print(f"  {title}: {', '.join(names[:15])}{f' e altri {len(names) - 15}' if len(names) > 15 else ''}", file=sys.stderr)
+
+
+def choose():
+    """Chiede cosa lasciare nel codice -> insieme dei tipi da non togliere."""
+    print("UnAPI toglie tutto questo:")
+    for n, (title, _) in enumerate(CATEGORIES, 1):
+        print(f"  {n:2}  {title}")
+    numbers = input("Numeri da LASCIARE nel codice, separati da spazi (invio = togli tutto): ").replace(",", " ").split()
+    valid = {str(n): category for n, category in enumerate(CATEGORIES, 1)}
+    if wrong := [n for n in numbers if n not in valid]:
+        sys.exit(f"voce inesistente: {' '.join(wrong)}. Nessun file modificato")
+    chosen = [valid[n] for n in dict.fromkeys(numbers)]
+    if chosen:
+        print("NON tolgo: " + "; ".join(title for title, _ in chosen))
+    return frozenset().union(*(kinds for _, kinds in chosen))
 
 
 def split_words(spec):
@@ -717,15 +823,22 @@ def report_words(words, texts):
         report("la parola resta nel NOME di questi file", [n for n in texts if any(w.lower() in n.lower() for w in words)])
 
 
-def unapi(source, words=()):
-    """Pulisce sul posto e scrive (o aggiorna) il file dei segreti nella cartella corrente."""
+def unapi(source, words=(), keep=frozenset()):
+    """Pulisce sul posto e scrive (o aggiorna) il file dei segreti della cartella corrente."""
     here = Path.cwd()
-    listing = here / LISTING
-    old = load_secrets(listing) if listing.exists() else {}
+    listing, local = private_listing(), here / LISTING
+    old = {tag: row for path in (local, listing) if path.exists() for tag, row in load_secrets(path).items()}
+
+    def save(rows):
+        if rows or local.exists():
+            listing.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            write_secrets(listing, old | rows)
+            local.unlink(missing_ok=True)
+
     if source == "-":
         texts = {"stdin": sys.stdin.buffer.read().decode("utf-8", "surrogateescape")}
         clean, rows = animate(ghost_vanish, redact, texts, old, words)
-        write_secrets(listing, old | rows)
+        save(rows)
         sys.stdout.buffer.write(encode(clean["stdin"]))
         print(f"{len(rows)} segreti in {listing}", file=sys.stderr)
         return
@@ -733,23 +846,46 @@ def unapi(source, words=()):
     src, home = Path(source).resolve(strict=True), Path.home().resolve()
     if src == home or src in home.parents:
         sys.exit(f"{src} contiene tutta la tua home: entra nella cartella di un progetto")
-    paths, texts, codec_of, _, omitted = collect(src, here)
-    clean, rows = animate(ghost_vanish, redact, texts, old, words)
-    if rows:
-        write_secrets(listing, old | rows)  # prima i segreti al sicuro, poi si tocca il codice
-    changed = [name for name in clean if clean[name] != texts[name]]
-    for name in changed:
-        write_atomic(paths[name], encode(clean[name], codec_of[name]), like=paths[name])
+
+    def work():
+        paths, texts, codec_of, _, omitted = collect(src, here, keep)
+        clean, rows = redact(texts, old, words, keep)
+        save(rows)  # prima i segreti al sicuro, poi si tocca il codice
+        changed = [name for name in clean if clean[name] != texts[name]]
+        PROGRESS.phase("4/4 scrittura", len(changed))
+        for n, name in enumerate(changed, 1):
+            write_atomic(paths[name], encode(clean[name], codec_of[name]), like=paths[name])
+            PROGRESS.note = (f"puliti {n} file su {len(changed)}, gli altri hanno ancora i segreti"
+                             "\n  unapi per finire, apialize per tornare indietro")
+            PROGRESS.step()
+        return texts, omitted, rows, changed
+
+    PROGRESS.note = "nessun file modificato"
+    texts, omitted, rows, changed = animate(ghost_vanish, work)
     print(f"{len(rows)} segreti tolti da {len(changed)} file" + (f"\n  segreti: {listing}  (NON condividerlo)" if rows else ""))
     report_words(words, texts)
     report("NON controllati", omitted)
-    if rows and any((d / ".git").exists() for d in (here, *here.parents)):
-        ignore = here / ".gitignore"
-        if not ignore.exists() or LISTING not in ignore.read_text(errors="replace"):
-            print(f"  sei in un repository git: aggiungi {LISTING} al .gitignore", file=sys.stderr)
 
 
-def extract(source, words=()):
+def check(source, words=(), keep=frozenset()):
+    """Elenca dove sono i segreti senza mostrarli e senza modificare niente -> 1 se ce ne sono."""
+    def work():
+        if source == "-":
+            texts, omitted = {"stdin": sys.stdin.buffer.read().decode("utf-8", "surrogateescape")}, []
+        else:
+            _, texts, _, _, omitted = collect(Path(source).resolve(strict=True), Path.cwd(), keep)
+        return redact(texts, {}, words, keep)[1], omitted
+
+    PROGRESS.note = "nessun file modificato"
+    rows, omitted = animate(ghost_vanish, work)
+    for _, row, _, name, kind in rows.values():
+        print(encode(f"{name}, riga {row}: {kind}").decode(errors="replace"))
+    print(f"{len(rows)} segreti trovati, nessun file modificato", file=sys.stderr)
+    report("NON controllati", omitted)
+    return int(bool(rows))
+
+
+def extract(source, words=(), keep=frozenset()):
     """Come unapi, ma lascia intatto l'originale e crea una copia pulita accanto."""
     src = Path(source).resolve(strict=True)
     is_dir = src.is_dir()
@@ -759,31 +895,43 @@ def extract(source, words=()):
         if path.exists():
             sys.exit(f"{path} esiste gia': spostalo o cancellalo, non lo sovrascrivo")
 
-    paths, texts, codec_of, media, omitted = collect(src, src if is_dir else src.parent)
-    clean, rows = animate(ghost_vanish, redact, texts, {}, words)
-    write_secrets(listing, rows)
-    if is_dir:
-        dest.mkdir()
-    for name in [*clean, *media]:
-        out = dest / name if is_dir else dest
-        out.parent.mkdir(parents=True, exist_ok=True)
-        if name in clean:
-            out.write_bytes(encode(clean[name], codec_of[name]))
-            shutil.copymode(paths[name], out)
-        else:
-            shutil.copy(paths[name], out)
+    def work():
+        paths, texts, codec_of, media, omitted = collect(src, src if is_dir else src.parent, keep)
+        clean, rows = redact(texts, {}, words, keep)
+        PROGRESS.phase("4/4 scrittura", len(clean) + len(media))
+        PROGRESS.note = f"l'originale e' intatto, la copia e' incompleta\n  prima di riprovare cancella {dest} e {listing}"
+        write_secrets(listing, rows)
+        if is_dir:
+            dest.mkdir()
+        for name in [*clean, *media]:
+            out = dest / name if is_dir else dest
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if name in clean:
+                out.write_bytes(encode(clean[name], codec_of[name]))
+                shutil.copymode(paths[name], out)
+            else:
+                shutil.copy(paths[name], out)
+            PROGRESS.step()
+        return texts, omitted, rows
+
+    PROGRESS.note = "nessun file modificato"
+    texts, omitted, rows = animate(ghost_vanish, work)
     print(f"{len(rows)} segreti estratti\n  codice pulito: {dest}\n  segreti:       {listing}  (NON condividerlo)")
     report_words(words, texts)
     report("NON copiati", omitted)
 
 
 def restore(src, rows):
-    """Reinserisce i segreti sul posto -> (placeholder usati, testi finali)"""
-    seen, texts = set(), []
-    for path in walk(src):
+    """Reinserisce i segreti sul posto -> (placeholder usati, {file: testo finale}, file illeggibili)"""
+    seen, texts, unread, files = set(), {}, [], list(walk(src))
+    PROGRESS.phase("ripristino", len(files))
+    for n, path in enumerate(files):
+        PROGRESS.note = f"controllati {n} file su {len(files)}, rilancia apialize per finire"
+        PROGRESS.step()
         try:
             text, codec = (None, None) if path.is_symlink() or not path.is_file() else read(path)
         except OSError:
+            unread.append(str(path))
             continue
         if text is None or text.startswith(HEADER):
             continue
@@ -791,23 +939,29 @@ def restore(src, rows):
         if used:
             write_atomic(path, encode(full, codec), like=path)
             seen |= used
-        texts.append(full)
-    return seen, texts
+        texts[str(path)] = full
+    return seen, texts, unread
 
 
-def apialize(source, listing):
+def apialize(source, listing=None):
     """Reinserisce i segreti. Il placeholder e' unico, quindi funziona anche se le righe si sono spostate."""
-    listing = Path(listing).resolve()
-    if not listing.exists():
-        sys.exit(f"non trovo {listing}: lancia apialize dove hai lanciato unapi, o indica il file dei segreti")
-    rows = load_secrets(listing)
+    here = Path.cwd()
+    listings = [path for path in ([Path(listing).resolve()] if listing else [here / LISTING, private_listing()]) if path.exists()]
+    if not listings:
+        saved = "".join(f"\n  {path}" for path in sorted((Path.home() / STORE).glob("*.txt")))
+        sys.exit(f"nessun file dei segreti per {listing or here}: lancia apialize dove hai lanciato unapi"
+                 + (saved and f"\nse hai spostato o rinominato la cartella usa: apialize . FILE, scegliendo tra{saved}"))
+    rows = {tag: row for path in listings for tag, row in load_secrets(path).items()}
+    unread, whole = [], False
     if source == "-":
         text = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
         full, seen = animate(ghost_dance, put_back, text, rows)
-        texts = [full]
+        texts = {"stdin": full}
         sys.stdout.buffer.write(encode(full))
     else:
-        seen, texts = animate(ghost_dance, restore, Path(source).resolve(strict=True), rows)
+        src = Path(source).resolve(strict=True)
+        seen, texts, unread = animate(ghost_dance, restore, src, rows)
+        whole = src.is_dir() and (bool(listing) or src == here)
 
     expected = rows
     if seen and not Path(source).is_dir():  # un pezzo solo: quello che sta negli altri file non manca
@@ -815,10 +969,23 @@ def apialize(source, listing):
         origins = {origin(tag) for tag in seen}
         expected = {tag: row for tag, row in rows.items() if origin(tag) in origins}
     # se il valore c'e' gia', era stato reinserito in un giro precedente
-    missing = {tag: row for tag, row in expected.items() if tag not in seen and not any(row[0] in t for t in texts)}
+    missing = {tag: row for tag, row in expected.items() if tag not in seen and not any(row[0] in t for t in texts.values())}
     print(f"{len(seen)} segreti reinseriti", file=sys.stderr)
     for tag, (_, row, func, name, _) in missing.items():
         print(f"  placeholder mancante: {tag} (era in {name}, riga {row}, funzione {func})", file=sys.stderr)
+    report("NON letti", unread)
+
+    def settled(tag):
+        """Rimesso adesso, oppure gia' presente proprio nel file da cui era stato tolto."""
+        value, _, _, names, _ = rows[tag]
+        return tag in seen or all(any(value in texts.get(str(base / name), "") for base in (here, src)) for name in names.split(", "))
+
+    # Cancellare e' irreversibile: solo se la cartella e' stata letta tutta e ogni segreto e' al suo posto.
+    done = rows and whole and not unread and not missing and all(map(settled, rows))
+    for path in listings:
+        if done:
+            path.unlink()
+        print(f"  {'cancellato per sempre' if done else 'conservato, manca ancora qualcosa da rimettere'}: {path}", file=sys.stderr)
     return int(bool(missing))
 
 
@@ -876,29 +1043,32 @@ def ghost_dance(i):
 
 
 def animate(scene, work, *args):
-    """Esegue work(*args) mostrando la scena; almeno un giro intero, cosi' si vede. Solo su un terminale vero."""
+    """Esegue work(*args) mostrando scena e avanzamento; almeno un giro intero, cosi' si vede. Solo su un terminale vero."""
     err = sys.stderr
-    if not err.isatty() or os.environ.get("TERM") == "dumb" or min(shutil.get_terminal_size()) <= HEIGHT or shutil.get_terminal_size()[0] <= WIDTH:
+    if not err.isatty() or os.environ.get("TERM") == "dumb" or min(shutil.get_terminal_size()) <= HEIGHT + 1 or shutil.get_terminal_size()[0] <= WIDTH:
         return work(*args)
     if os.name == "nt":
         os.system("")  # abilita i colori ANSI nella console di Windows
     with ThreadPoolExecutor(1) as pool:
         job = pool.submit(work, *args)
-        err.write("\x1b[?25l" + "\n" * HEIGHT)
+        err.write("\x1b[?25l" + "\n" * (HEIGHT + 1))
         try:
             i = 0
-            while i % 40 or i == 0 or not job.done():
+            while i < 40 or not job.done():
                 grid = scene(i)
                 rows = ("".join(f"\x1b[1;38;5;{grid[x, y][1]}m{grid[x, y][0]}" if (x, y) in grid else " "
                                 for x in range(WIDTH)) for y in range(HEIGHT))
-                err.write(f"\x1b[{HEIGHT}A" + "".join(f"\r{row}\x1b[0m\x1b[K\n" for row in rows))
+                err.write(f"\x1b[{HEIGHT + 1}A" + "".join(f"\r{row}\x1b[0m\x1b[K\n" for row in (*rows, PROGRESS.line())))
                 err.flush()
                 time.sleep(0.06)
                 i += 1
                 if job.done() and job.exception():
                     break
+        except BaseException:
+            PROGRESS.stop = True  # senza, il lavoro nell'altro thread arriverebbe comunque in fondo
+            raise
         finally:
-            err.write(f"\x1b[{HEIGHT}A\r\x1b[J\x1b[0m\x1b[?25h")
+            err.write(f"\x1b[{HEIGHT + 1}A\r\x1b[J\x1b[0m\x1b[?25h")
             err.flush()
     return job.result()
 
@@ -933,10 +1103,12 @@ def main():
     if command != "install":
         parser.add_argument("source", nargs=None if command == "extract" else "?", default=".")
     if command == "apialize":
-        parser.add_argument("secrets", nargs="?", default=LISTING)
+        parser.add_argument("secrets", nargs="?")
     elif command != "install":
         parser.add_argument("--spec", nargs="*")
         parser.add_argument("-s", nargs="*", dest="save")
+        parser.add_argument("--select", action="store_true")
+        parser.add_argument("--check", action="store_true")
     args = parser.parse_args(args)
     try:
         if command == "install":
@@ -944,9 +1116,11 @@ def main():
         if command == "apialize":
             return apialize(args.source, args.secrets)
         if args.save is not None:
-            if args.source != ".":
-                sys.exit("con -s le parole vengono solo salvate: togli il file e poi lancia unapi")
+            if args.source != "." or args.select or args.check:
+                sys.exit("con -s le parole vengono solo salvate: togli il resto e poi lancia unapi")
             return save_words(" ".join((args.spec or []) + args.save))
+        if args.select and args.source == "-":
+            sys.exit("--select fa una domanda, quindi non funziona con -: indica un file")
         words = saved_words()
         if args.spec is not None:
             if not args.spec and args.source == "-":
@@ -954,11 +1128,12 @@ def main():
             # senza virgolette la shell spezza sugli spazi: si ricompone
             words += split_words(" ".join(args.spec) or input("Parole da nascondere, separate da / (gli spazi contano): "))
             words = list(dict.fromkeys(words))
-        return (extract if command == "extract" else unapi)(args.source, words)
+        keep = choose() if args.select else frozenset()
+        return (check if args.check else extract if command == "extract" else unapi)(args.source, words, keep)
     except (OSError, RuntimeError) as e:
         sys.exit(f"errore: {e}")
     except (KeyboardInterrupt, EOFError):
-        sys.exit("\ninterrotto")
+        sys.exit("\ninterrotto" + (PROGRESS.note and f": {PROGRESS.note}"))
 
 
 if __name__ == "__main__":

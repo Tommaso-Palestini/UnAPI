@@ -48,6 +48,7 @@ apialize     # rimette tutto com'era
 | `apialize app.py` | Reinserisce i segreti in un solo file |
 | `cat pulito.js \| apialize -` | Reinserisce i segreti in un pezzo di codice |
 | `unapi --spec "Mario Rossi/acme"` | Nasconde anche le parole che scegli tu |
+| `unapi --spec -s "acme"` | Salva le parole: da lì in poi vengono nascoste a ogni lancio |
 | `unapi --help` | Elenca tutti i comandi |
 | `unapi extract progetto/` | Non tocca l'originale: crea `progetto_clean/` e `progetto_secrets.txt` |
 | `apialize progetto_clean/ progetto_secrets.txt` | Reinserisce i segreti in quella copia |
@@ -95,7 +96,16 @@ unapi app.py --spec "acme"                    # il file va prima di --spec
 - **Maiuscole e minuscole sono uguali**: `acme` trova anche `ACME` e `AcmeClient`.
 - **Il codice resta coerente**: la stessa parola riceve sempre lo stesso placeholder, anche in file diversi.
 - **Per cercare una barra** scrivi `\/`.
-- **Vale solo per quel lancio**, insieme alla pulizia normale. Alla fine vedi quante volte è stata trovata ogni parola.
+- **Vale insieme alla pulizia normale.** Alla fine vedi quante volte è stata trovata ogni parola.
+
+Normalmente le parole valgono solo per quel lancio. Con `-s` le **salvi** e vengono nascoste a ogni `unapi`, in qualsiasi cartella:
+
+```bash
+unapi --spec -s "acme/ Mario Rossi"    # le aggiunge a quelle salvate, senza toccare i file
+unapi --spec -s                        # mostra quelle salvate e ne chiede altre
+```
+
+Restano sul tuo computer in `~/.config/unapi/parole.txt`, una per riga: per toglierne una, cancella la riga.
 
 I nomi dei file non vengono cambiati: se contengono una delle parole, UnAPI ti avvisa.
 

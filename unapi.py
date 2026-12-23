@@ -14,6 +14,9 @@ PAROLE SCELTE DA TE
                                maiuscole e minuscole sono uguali; per cercare una barra scrivi \\/
   unapi --spec                 le chiede a schermo, senza bisogno di virgolette
   unapi app.py --spec "acme"   il file va prima di --spec; vale anche con extract
+  unapi --spec -s "acme/ Mario"
+                               le salva: da li' in poi ogni unapi le nasconde, in qualsiasi cartella
+  unapi --spec -s              mostra quelle salvate e ne chiede altre
 
 RIMETTERE
   apialize                     tutta la cartella corrente, da ./unapi_secrets.txt
@@ -49,6 +52,7 @@ from pathlib import Path
 
 LISTING = "unapi_secrets.txt"
 HEADER = "# placeholder\tvalore\triga\tfunzione\tfile\ttipo\n"
+SAVED = ".config/unapi/parole.txt"
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__"}
 # In questi file `password = x` senza virgolette e' una variabile, in tutti gli altri e' un valore.
 CODE_EXT = set(
@@ -686,6 +690,26 @@ def split_words(spec):
     return words
 
 
+def saved_words():
+    """Parole salvate con --spec -s, una per riga: valgono a ogni lancio."""
+    path = Path.home() / SAVED
+    lines = path.read_bytes().decode("utf-8-sig", "surrogateescape").split("\n") if path.exists() else []
+    return [w for w in (line.rstrip("\r") for line in lines) if w.strip()]
+
+
+def save_words(spec):
+    path, saved = Path.home() / SAVED, saved_words()
+    if not spec:
+        print("parole salvate: " + (", ".join(f'"{w}"' for w in saved) or "nessuna"))
+        spec = input("Parole da aggiungere, separate da / (invio per lasciare tutto com'e'): ")
+    if spec:
+        saved = list(dict.fromkeys(saved + split_words(spec)))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(path, encode("".join(f"{w}\n" for w in saved)))
+        print("parole salvate: " + ", ".join(f'"{w}"' for w in saved))
+    print(f"  valgono da ora per ogni unapi; per toglierne una modifica {path}")
+
+
 def report_words(words, texts):
     if words:
         found = Counter(m["w"].lower() for t in texts.values() for m in word_pattern(words).finditer(t) if m["w"])
@@ -912,18 +936,24 @@ def main():
         parser.add_argument("secrets", nargs="?", default=LISTING)
     elif command != "install":
         parser.add_argument("--spec", nargs="*")
+        parser.add_argument("-s", nargs="*", dest="save")
     args = parser.parse_args(args)
     try:
         if command == "install":
             return install()
         if command == "apialize":
             return apialize(args.source, args.secrets)
-        words = ()
+        if args.save is not None:
+            if args.source != ".":
+                sys.exit("con -s le parole vengono solo salvate: togli il file e poi lancia unapi")
+            return save_words(" ".join((args.spec or []) + args.save))
+        words = saved_words()
         if args.spec is not None:
             if not args.spec and args.source == "-":
                 sys.exit("con - scrivi le parole dopo --spec")
             # senza virgolette la shell spezza sugli spazi: si ricompone
-            words = split_words(" ".join(args.spec) or input("Parole da nascondere, separate da / (gli spazi contano): "))
+            words += split_words(" ".join(args.spec) or input("Parole da nascondere, separate da / (gli spazi contano): "))
+            words = list(dict.fromkeys(words))
         return (extract if command == "extract" else unapi)(args.source, words)
     except (OSError, RuntimeError) as e:
         sys.exit(f"errore: {e}")

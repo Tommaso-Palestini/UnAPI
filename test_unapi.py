@@ -44,8 +44,8 @@ def other():
 SECRETS = [AWS, OPENAI, STRIPE, "MIIabc123", "hunter2!", "s3cr3tPw", "Qwerty99", "abc#123xyz", "plainpw", "mario.rossi"]
 
 
-def run(*args, stdin=b"", cwd=None):
-    return subprocess.run([sys.executable, TOOL, *map(str, args)], input=stdin, capture_output=True, cwd=cwd)
+def run(*args, stdin=b"", cwd=None, home="/home-inesistente"):  # mai le parole salvate di chi lancia i test
+    return subprocess.run([sys.executable, TOOL, *map(str, args)], input=stdin, capture_output=True, cwd=cwd, env={**os.environ, "HOME": str(home)})
 
 
 class Test(unittest.TestCase):
@@ -303,6 +303,29 @@ class Test(unittest.TestCase):
         before = self.snapshot()
         self.assertNotEqual(run("--spec", "/", cwd=self.src).returncode, 0)
         self.assertEqual(self.snapshot(), before)
+
+    def test_saved_words(self):
+        home, before = self.tmp / "casa", self.snapshot()
+        go = lambda *args, **kw: run(*args, cwd=self.src, home=home, **kw)
+        self.assertEqual(go("--spec", "-s", "/ charge/Client/").returncode, 0)
+        self.assertEqual(go("--spec", "login", "-s").returncode, 0)  # si aggiungono, in qualsiasi ordine
+        r = go("--spec", "-s", stdin=b"\n")  # senza parole le mostra; invio non cambia nulla
+        self.assertIn(b'" charge", "Client", "login"', r.stdout)
+        saved = home / unapi.SAVED
+        self.assertEqual((saved.read_text(), saved.stat().st_mode & 0o777), (" charge\nClient\nlogin\n", 0o600))
+        self.assertNotEqual(go("app.py", "--spec", "-s", "x").returncode, 0)
+        self.assertEqual(self.snapshot(), before)  # salvare non tocca il progetto
+
+        r = go("--spec", "other")  # quelle salvate valgono insieme a quelle del momento
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Client", (self.src / "app.py").read_text())
+        self.assertNotIn("other", (self.src / "app.py").read_text())
+        self.assertNotIn("login", (self.src / "Main.java").read_text())
+        go("apialize")
+        self.assertEqual(self.snapshot(), before)
+        self.assertNotIn(b"Client", go("-", stdin=b"class Client: pass").stdout)
+        go("extract", self.src)
+        self.assertNotIn("Client", (self.clean / "app.py").read_text())
 
     def test_help(self):
         before = self.snapshot()

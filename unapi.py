@@ -1,0 +1,672 @@
+#!/usr/bin/env python3
+"""UnAPI: toglie chiavi, token e dati sensibili dal codice e poi li rimette.
+
+  unapi                     pulisce la cartella corrente, sul posto; i segreti vanno in ./unapi_secrets.txt
+  unapi app.py              pulisce solo quel file
+  cat pezzo.js | unapi -    pulisce un pezzo di codice e lo stampa
+  apialize                  processo inverso (anche: apialize app.py, apialize -)
+
+  python3 unapi.py install                          installa i due comandi in ~/.local/bin
+  unapi extract progetto/                           non tocca l'originale: crea progetto_clean/ + progetto_secrets.txt
+  apialize progetto_clean/ progetto_secrets.txt     reinserisce le chiavi in quella copia
+
+Il file dei segreti contiene le chiavi in chiaro: non condividerlo e non cancellarlo prima di apialize.
+"""
+import argparse
+import codecs
+import ipaddress
+import json
+import math
+import mimetypes
+import multiprocessing
+import os
+import random
+import re
+import secrets
+import shutil
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from pathlib import Path
+
+LISTING = "unapi_secrets.txt"
+HEADER = "# placeholder\tvalore\triga\tfunzione\tfile\ttipo\n"
+SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__"}
+# In questi file `password = x` senza virgolette e' una variabile, in tutti gli altri e' un valore.
+CODE_EXT = set(
+    ".py .pyi .js .mjs .cjs .jsx .ts .tsx .vue .svelte .java .kt .kts .groovy .gradle .scala .c .h .cc .cpp .hpp"
+    " .cs .vb .go .rs .rb .php .swift .m .mm .dart .lua .pl .pm .r .jl .ex .exs .erl .clj .hs .sh .bash .zsh .fish"
+    " .ps1 .bat .sql .html .htm .css .scss .less .xml .json .ipynb .tf .proto .graphql".split()
+)
+PLACEHOLDER = re.compile(r"__UNAPI_[0-9a-f]{6}_\d+__")
+
+# Nomi di variabili/campi che contengono un segreto; il suffisso evita token_url, secretName, ecc.
+NAME = (
+    r"(?=[abcdefhjlmopstw])(?P<n>(?:(?:api[_-]?key|secret|token|passw(?:or)?d|pwd|passphrase|mnemonic|seed[_-]?phrase|credentials?"
+    r"|(?:private|access|auth|encryption|signing|master|account|service|license|session|client|app|shared|storage"
+    r"|function|consumer|subscription|deploy|security|crypto|hmac|jwt|ssh)[_-]?key"
+    r"|connection[_-]?string|webhook(?:[_-]?url)?|dsn|bearer|cookie"
+    r"|parola[_-]?chiave|segret[oi]|credenziali|chiave[_-]?(?:api|segreta|privata))"
+    r"|(?<![A-Za-z])(?:pass|pw|pin|auth|pat|otp|cvv|salt)|(?-i:Pass|Pin|Salt))"
+    r"(?:[_-]?(?:key|base|value|data|prod(?:uction)?|dev|test|live|staging|default|old|new|string|str|hash|salt"
+    r"|b64|base64|hex|pem|bytes|root|admin|user|\d+))*s?)"
+)
+# \\? : virgolette con escape, cioe' codice dentro stringhe JSON (notebook .ipynb)
+QUOTED = r"(?P<q>\"\"\"|'''|\\?[\"'`])(?P<v>(?:(?!(?P=q))(?:\\.|[^\\\r\n]))+)(?P=q)"
+BARE = r"(?P<v>[^\s\"'\[{]\S*(?:[ \t]+(?!#)\S+)*)"  # fino a fine riga o a un commento
+WORD = r"(?P<v>[^\s\"'`]+)"
+
+# Token riconoscibili dalla forma, qualunque sia il nome della variabile.
+TOKENS = [
+    ("PRIVATE_KEY", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:(?!-----BEGIN)[\s\S])*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"),
+    ("PRIVATE_KEY", r"\bAGE-SECRET-KEY-1[0-9A-Z]{58}"),
+    ("AWS_KEY", r"\b(?:(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b|ABSK[A-Za-z0-9+/]{109,269}=*)"),
+    ("AZURE_SECRET", r"(?<![\w~.])[\w~.]{3}\dQ~[\w~.-]{31,34}"),
+    ("GITHUB_TOKEN", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{50,})"),
+    ("GITLAB_TOKEN", r"\b(?:gl(?:pat|dt|ft|rt|ptt|soat|cbt|oas|imt|agent|ffct)-[\w.-]{20,}|GR1348941[\w-]{20})"),
+    ("AI_API_KEY", r"\b(?:sk-(?=[\w-]*\d)[\w-]{20,}|gsk_[A-Za-z0-9]{30,}|xai-[A-Za-z0-9]{30,}|pplx-[A-Za-z0-9]{30,}|(?:hf|api_org)_[A-Za-z0-9]{30,}|r8_[A-Za-z0-9]{30,})"),
+    ("STRIPE_KEY", r"\b(?:(?:sk|rk|pk)_(?:live|test|prod)_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9+/=]{24,})"),
+    ("GOOGLE_KEY", r"\b(?:AIza[\w-]{35}|GOCSPX-[\w-]{20,}|ya29\.[\w-]{20,})"),
+    ("SLACK_TOKEN", r"\b(?:xox[a-z][-.][\w.-]{10,}|xapp-[\w-]{10,})"),
+    ("WEBHOOK", r"https://(?:hooks\.slack\.com/(?:services|workflows|triggers)|(?:\w+\.)?discord(?:app)?\.com/api/webhooks|\w+\.webhook\.office\.com/webhookb2)/[\w/@-]+"),
+    ("DISCORD_TOKEN", r"\b[MNO][\w-]{23,25}\.[\w-]{6}\.[\w-]{27,}"),
+    ("TELEGRAM_TOKEN", r"\b\d{8,10}:[\w-]{35}(?![\w-])"),
+    ("FACEBOOK_TOKEN", r"\b(?:EAA[A-Z][A-Za-z0-9]{90,}|\d{15,16}\|[\w-]{27,40})"),
+    ("TWILIO_KEY", r"\b(?:AC|SK)[0-9a-fA-F]{32}\b"),
+    ("SENDGRID_KEY", r"\bSG\.[\w-]{22}\.[\w-]{43}"),
+    ("SERVICE_TOKEN", r"\b(?:npm_[A-Za-z0-9]{36}|pypi-[\w-]{50,}|rubygems_[0-9a-f]{48}|shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}"
+                      r"|do[opr]_v1_[0-9a-f]{64}|lin_api_\w{30,}|ntn_\w{30,}|sbp_\w{30,}|sb_secret_[\w-]{20,}|hv[sb]\.[\w-]{20,}"
+                      r"|dapi[0-9a-f]{32}|dckr_[po]at_[\w-]{20,}|pscale_(?:tkn|pw|oauth)_[\w=.-]{32,}|PMAK-[0-9a-f]{24}-[0-9a-f]{34}"
+                      r"|glsa_\w{41}|glc_[A-Za-z0-9+/]{32,}|sntr(?:yu_[0-9a-f]{64}|ys_[\w+/=]{40,})|xkeysib-[0-9a-f]{64}-\w{16}"
+                      r"|dp\.pt\.\w{43}|dt0c01\.\w{24}\.\w{64}|pul-[0-9a-f]{40}|pnu_\w{36}|HRKU-[\w-]{60}|fm[12]\w?_[\w+/=]{100,}"
+                      r"|sq0(?:atp|csp)-[\w-]{22,}|EAAA[\w-]{60}|FLWSECK(?:_TEST)?-\w{12,}|LTAI\w{20}|AKCp\w{69}|sha256~[\w-]{43}"
+                      r"|\w{14}\.atlasv1\.[\w=-]{60,}|pat\w{14}\.[0-9a-f]{64}|shippo_(?:live|test)_\w{40}|sgp_\w{40,}|ops_eyJ[\w+/=]{100,}"
+                      r"|A3-[A-Z0-9]{6}-[A-Z0-9-]{27,}|API-[A-Z0-9]{26}|EZ[AT]K\w{54}|v1\.0-[0-9a-f]{24}-[0-9a-f]{146}|tk-us-[\w-]{48})"),
+    ("JWT", r"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]*"),
+    ("CODICE_FISCALE", r"(?i)\b[A-Z]{6}\d{2}[A-EHLMPRST]\d{2}[A-Z]\d{3}[A-Z]\b"),
+]
+# Segreti riconoscibili dal contesto: il gruppo "v" e' il valore.
+CONTEXT = [
+    ("URL_PASSWORD", r"\b[a-z][a-z0-9+.-]{1,30}://[^\s:/@\"'`]{0,200}:(?!\d{1,5}/)(?P<v>[^\s/\"'`<>]{1,200}|[^\s@\"'`<>]{1,200})@"),
+    ("AUTH_HEADER", r"(?i)\bauthorization\\?[\"']?\s*[:=,]\s*(?:\\?[\"'`])?(?:basic|bearer|token)\s+(?P<v>[^\s\"'`\\]{6,})"),
+    ("AUTH_HEADER", r"(?i)\bbearer\s+(?P<v>(?=[^\s\"'`]*\d)[\w.~+/=-]{12,})"),
+    # getenv("NOME", "valore"), define('NOME', 'valore')
+    ("SECRET", rf"(?i)(?:env|get|set|header|append|put|add|define)\w{{0,30}}\(\s*\\?[\"'][\w.-]{{0,40}}?{NAME}\\?[\"']\s*,\s*{QUOTED}"),
+    ("SECRET", rf"(?i)\b(?:set|with)\w{{0,30}}?{NAME}\(\s*{QUOTED}"),
+    ("SECRET", rf"(?i)=\"[\w.:-]{{0,40}}?{NAME}\"[^<>]{{0,100}}>\s*<value>\s*(?P<v>[^<\s]+)\s*</"),
+    # stringhe di connessione e query string: ;Password=x;  ?api_key=x
+    ("SECRET", rf"(?i)[;?&]\s*[\w-]{{0,40}}?{NAME}=(?P<v>[^\s;&\"'`(){{}}<>$]+)"),
+    # riga di comando, Dockerfile, .netrc, SQL, PowerShell
+    ("SECRET", rf"(?i)(?<![\w-])--[\w-]{{0,40}}?{NAME}[ \t=]+(?P<v>[^\s\"'`-][^\s\"'`]*)"),
+    ("SECRET", rf"(?i)(?<![\w-])--[\w-]{{0,40}}?{NAME}[ \t=]+{QUOTED}"),
+    ("SECRET", rf"(?m)^[ \t]*(?:ENV|ARG)[ \t]+\w{{0,60}}?(?i:{NAME})[ \t]+{BARE}"),
+    ("SECRET", rf"(?i)\bcurl\b[^\r\n]{{0,300}}?\s(?:-u|--user)[ \t=]*[\"']?[^\s:\"']+:{WORD}"),
+    ("SECRET", rf"(?i)\bsshpass\s+-p\s*[\"']?{WORD}"),
+    ("SECRET", rf"\bmysql\w*\b[^\r\n]{{0,300}}?\s-p[\"']?{WORD}"),
+    ("SECRET", rf"(?i)\blogin\s+\S{{1,200}}\s+password\s+{WORD}"),
+    ("SECRET", rf"(?i)\bidentified\s+by\s+{QUOTED}"),
+    ("SECRET", rf"(?i)\bConvertTo-SecureString\s+(?:-String\s+)?{QUOTED}"),
+    # auth=("utente", "valore"), HTTPBasicAuth("utente", "valore"), new Credentials("utente", "valore")
+    ("SECRET", rf"(?i)(?:auth|credentials?)\w{{0,20}}\s*[=(:]\s*\(?\s*[\"'][^\"'\r\n]{{1,200}}[\"']\s*,\s*{QUOTED}"),
+    ("TELEFONO", r"(?i)(?:phone|telefono|cellulare|mobile|\btel)(?:[_-]?(?:number|numero|no))?\\?[\"']?\s*[:=]\s*\\?[\"']?(?P<v>\+?\d[\d ()/.-]{6,18}\d)(?!\w)"),
+]
+# Cio' che puo' seguire un NAME. Si provano solo dove NAME compare: una scansione per tutte.
+END = r"\\?[\"']?"
+AFTER_NAME = [
+    # nome = "valore", nome: tipo = "valore", d["nome"] = "valore", nome == "valore", <nome attr="valore">
+    rf"{END}\]?(?:\[\w*\])?\s*(?::\s*[\w.<>\[\]|?&]{{1,40}}\s*(?==))?(?:=>|:=|[!=]==?|=|:)\s*\(?\s*[bfru@]{{0,2}}{QUOTED}",
+    # nome = altro or "valore", altro || "valore", cond ? "valore"
+    rf"{END}\]?\s*(?:=>|:=|=|:)[^\r\n;]{{1,100}}?(?:\bor\b|\belse\b|\|\||\?\?|\?:?)\s*{QUOTED}",
+    # PASSWORD 'valore', #define PASSWORD "valore"; in minuscolo solo con una cifra, o "pass 'x' to..." fa rumore
+    rf"[ \t]+(?:(?-i:(?<=[A-Z]))|(?=[^\r\n]{{0,200}}\d)){QUOTED}",
+    rf"\s+by\s+lazy\s*\{{\s*{QUOTED}",
+    rf"{END}\s+value={QUOTED}",
+    r"[\"']\s*\{[^{}]{0,500}?\bdefault\s*=\s*" + QUOTED,  # Terraform
+    r">\s*(?P<v>[^<\s]{1,1000})\s*</",
+    r":[ \t]*(?P<v>[^\s\"'`\\]{1,1000})\\?[\"'`]",  # "X-Api-Key: valore"
+    r"(?<!token)\\?[\"']\s*:\s*(?P<v>\d{4,})",
+    r"\s+(?:è|e'|is)\s+(?P<v>(?=\S*\d)[^\s\"'`]+)",
+]
+CONFIG_AFTER_NAME = [
+    rf"{END}[ \t]*[=:][ \t]*{BARE}",
+    rf"{END}:[ \t]*[|>][+-]?[ \t]*\r?\n(?P<i>[ \t]+)(?P<v>\S[^\r\n]*(?:\r?\n(?P=i)[^\r\n]*)*)",
+]
+COLLECTION = r"\s*(?::\s*[\w.<>\[\]|]{1,40}\s*(?==))?(?:=>|=|:)\s*(?P<body>\[[^\[\]]{1,2000}\]|\{[^{}]{1,2000}\})"
+
+compiled = lambda rules: [re.compile("(?im)" + NAME + r) for r in rules]
+TOKENS = [(k, re.compile(p)) for k, p in TOKENS]
+CONTEXT = [(k, re.compile(p)) for k, p in CONTEXT]
+AFTER_NAME, CONFIG_AFTER_NAME = compiled(AFTER_NAME), compiled(CONFIG_AFTER_NAME)
+COLLECTION, = compiled([COLLECTION])
+# NOME=valore a inizio riga vale come .env anche nel codice (script shell, Dockerfile, docker-compose)
+ENV_LINE, = compiled([rf"={BARE}"])
+ENV_PREFIX = re.compile(r"[ \t]*(?:(?:export|ENV|ARG|-)[ \t]+)?[A-Z0-9_]*")
+NAME = re.compile("(?i)" + NAME)
+QUOTED = re.compile(QUOTED)
+EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@(?!\d+\.\d)(?:[\w-]+\.)+(?!(?:png|jpe?g|gif|svg|webp|css|js)\b)[A-Za-z]{2,}\b")
+CARD = re.compile(r"\b(?:(?:[45]\d{3}|6(?:011|5\d\d)|2[2-7]\d\d)([ -]?)\d{4}\1\d{4}\1\d{4}|3[47]\d\d[ -]?\d{6}[ -]?\d{5})\b")
+IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)\b")
+PHONE = re.compile(r"(?<![^\s\"'`:>(,;=])\+[1-9]\d{0,2}[ .-]?\(?\d{2,4}\)?(?:[ .-]?\d{2,4}){2,4}(?![\w.])")
+IPV4 = re.compile(r"(?<![\w.])(?<![A-Za-z]/)\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)")
+RANDOM = re.compile(r"([\"'`])(?P<v>[A-Za-z0-9+/_=-]{24,200})\\?\1")
+
+# Riferimenti a variabili e valori finti: non sono segreti.
+NOT_SECRET = re.compile(
+    r"(?:\$?\{[^{}]*\}[:/.-]*)+|[\^~]\d+(?:\.\d+)+|\{\{.*|\$\(.*\)|\$[A-Z_][A-Z0-9_]*|\$\d|(?:%(?:\(\w+\))?s[:/.-]*)+|<.*>|[|>][+-]?|!\w+.*|[\[{].*"
+    r"|(?:process\.env|os\.environ|os\.getenv|secrets\.|var\.|env\.).*"
+    r"|your[_-].*|x{3,}|\*+|\.{3,}|true|false|null|nil|none|undefined|string|text|bearer|basic|required|optional|hidden",
+    re.I,
+)
+
+
+def is_real(value, name=""):
+    if NOT_SECRET.fullmatch(value) or len(value) < 4:
+        return False
+    plain = lambda s: re.sub(r"[\W_]", "", s).lower()
+    if plain(value) == plain(name):
+        return False
+    # shortcut: un valore con spazi e senza cifre e' quasi sempre un'etichetta ("Inserisci la password"),
+    # quindi una password di sole parole sfugge, salvo nei campi passphrase/mnemonic.
+    return not re.search(r"\s", value) or bool(re.search(r"\d", value) or re.search(r"phrase|mnemonic|connection", name, re.I))
+
+
+def luhn(number):
+    digits = [int(c) for c in number if c.isdigit()][::-1]
+    return sum(digits[::2] + [sum(divmod(2 * d, 10)) for d in digits[1::2]]) % 10 == 0
+
+
+def iban_ok(value):
+    value = value.replace(" ", "")
+    return int("".join(str(int(c, 36)) for c in value[4:] + value[:4])) % 97 == 1
+
+
+def public_ip(text, m):
+    if re.search(r"(?i)version\W{0,5}$", text[max(0, m.start() - 15):m.start()]):
+        return False
+    try:
+        return ipaddress.ip_address(m[0]).is_global and not m[0].endswith(".0")
+    except ValueError:
+        return False
+
+
+def looks_random(s):
+    if re.fullmatch(r"[0-9a-f]{32,}|[0-9A-F]{32,}", s):
+        return True
+    if re.match(r"sha\d+-", s) or ("/" in s and len(s) != 40 and not s.endswith("=")):
+        return False
+    return sum(c.isdigit() for c in s) >= 3 and s.lower() != s and s.upper() != s and len(set(s)) >= 14
+
+
+def unquoted_values(text, filename):
+    if filename == "stdin":  # pezzo incollato senza nome: decide il contenuto
+        return not re.search(r"(?m)[;{(]\s*$|^\s*(?:def|class|import|from|const|let|var|function|func|public|private)\b", text)
+    return Path(filename).suffix.lower() not in CODE_EXT
+
+
+def find(text, filename=""):
+    """Lista di [inizio, fine, tipo] senza sovrapposizioni."""
+    hits = [(m.start(), m.end(), kind) for kind, rx in TOKENS for m in rx.finditer(text)]
+    for kind, rx in CONTEXT:
+        for m in rx.finditer(text):
+            if is_real(m["v"], m.groupdict().get("n", "")):
+                hits.append((*m.span("v"), kind))
+    bare, bare_end = unquoted_values(text, filename), 0
+    for name in NAME.finditer(text):
+        for rx in AFTER_NAME:
+            if (m := rx.match(text, name.start())) and is_real(m["v"], m["n"]):
+                hits.append((*m.span("v"), "SECRET"))
+        if m := COLLECTION.match(text, name.start()):  # api_keys = ["...", "..."]
+            hits += [(*v.span("v"), "SECRET") for v in QUOTED.finditer(text, *m.span("body"))
+                     if len(v["v"]) >= 8 and re.search(r"\d", v["v"]) and is_real(v["v"])]
+        if name.start() < bare_end:  # dentro un valore gia' preso: riprovare sarebbe quadratico
+            continue
+        line = text.rfind("\n", max(0, name.start() - 200), name.start()) + 1
+        env = name.start() - line < 200 and ENV_PREFIX.fullmatch(text, line, name.start())
+        if bare or env:
+            for rx in CONFIG_AFTER_NAME if bare else [ENV_LINE]:
+                if (m := rx.match(text, name.start())) and is_real(m["v"], m["n"]):
+                    hits.append((*m.span("v"), "SECRET"))
+                    bare_end = m.end()
+    hits += [(*m.span(), "EMAIL") for m in EMAIL.finditer(text)
+             if not re.match(r"git@|.*@example\.", m[0])]
+    hits += [(*m.span(), "CARTA") for m in CARD.finditer(text) if luhn(m[0])]
+    hits += [(*m.span(), "IBAN") for m in IBAN.finditer(text) if iban_ok(m[0])]
+    hits += [(*m.span(), "TELEFONO") for m in PHONE.finditer(text) if 9 <= sum(c.isdigit() for c in m[0]) <= 15]
+    hits += [(*m.span(), "IP") for m in IPV4.finditer(text) if public_ip(text, m)]
+    hits += [(*m.span("v"), "RANDOM_STRING") for m in RANDOM.finditer(text) if looks_random(m["v"])]
+    return merge(text, hits)
+
+
+def merge(text, hits):
+    merged = []
+    for start, end, kind in sorted(hits, key=lambda h: h[0]):
+        if PLACEHOLDER.fullmatch(text, start, end):
+            continue
+        if merged and start < merged[-1][1]:  # sovrapposti: si copre l'unione, mai un pezzo solo
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end, kind])
+    return merged
+
+
+FUNCTION = [re.compile(p) for p in (
+    r"\b(?:def|function\*?|fn|fun|sub)\s+(?:\w+\.)?([\w$]+)",
+    r"\bfunc\s+(?:\([^)]*\)\s*)?(\w+)",
+    r"([\w$]+)\s*[:=]\s*(?:async\s*)?(?:function\b|(?:\([^)]*\)|[\w$]+)\s*(?::[^=]+)?=>)",
+    r"^\s*(?:[\w<>\[\],.*&:?@]+\s+)*[*&]?(?!(?:if|for|foreach|while|switch|catch|with|using|lock|return)\b)([\w$]+)\s*\([^;]*\)[^;(){}=]*\{",
+    r"^\s*([\w-]+)\s*\(\)\s*\{",
+)]
+
+
+BRACE_FUNCTION = [re.compile(p) for p in (
+    r"\bfunction\*?\s+([\w$]+)\s*\([^{}]*\)\s*\{$",
+    r"([\w$]+)\s*[:=]\s*(?:async\s*)?(?:function\*?\s*)?(?:\([^{}()]*\)|[\w$]+)\s*(?:=>)?\s*\{$",
+    r"(?<![\w$.])(?!(?:if|for|while|switch|catch|with|function)\b)([\w$]+)\s*\([^{}()]*\)\s*\{$",
+)]
+
+
+def enclosing_braces(before):
+    """Funzione aperta alla fine di `before` contando le graffe: per codice minificato o non indentato."""
+    depth = 0
+    for m in reversed(list(re.finditer(r"[{}]", before))):
+        depth += 1 if m[0] == "}" else -1
+        if depth < 0:
+            depth = 0
+            header = before[max(0, m.start() - 200):m.end()]
+            if name := next((f[1] for rx in BRACE_FUNCTION if (f := rx.search(header))), None):
+                return name
+    return "<globale>"
+
+
+def function_name(lines, row, col=0):
+    """Funzione che contiene la posizione (riga e colonna da 0).
+
+    shortcut: usa indentazione e graffe, non un parser per linguaggio: una graffa
+    dentro una stringa puo' ingannarla. Il nome e' informativo, il reinserimento non lo usa.
+    """
+    before = lambda: "\n".join([*lines[max(0, row - 2000):row], lines[row][:col]])[-50000:]
+    if len(lines[row]) > 500:
+        return enclosing_braces(before())
+    def defined(i):
+        line = lines[i][:500]
+        if i + 1 < len(lines) and lines[i + 1].strip() == "{":
+            line = line.rstrip() + " {"
+        return next((m[1] for rx in FUNCTION if (m := rx.search(line))), None)
+
+    indent = lambda s: len(s) - len(s.lstrip())
+    if name := defined(row):
+        return name
+    level = indent(lines[row])
+    for i in range(row - 1, -1, -1):
+        if level == 0:
+            break
+        line = lines[i]
+        if line.strip() in ("", "{") or indent(line) >= level:
+            continue
+        level = indent(line)
+        if name := defined(i):
+            return name
+    return enclosing_braces(before())
+
+
+def read(path):
+    """(testo, codifica), oppure (None, None) se e' binario. surrogateescape: ogni byte torna identico."""
+    data = path.read_bytes()
+    for bom, codec in ((codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be")):
+        if data.startswith(bom):
+            try:
+                return data.decode(codec), codec
+            except UnicodeDecodeError:
+                return None, None
+    return (None, None) if b"\0" in data else (data.decode("utf-8", "surrogateescape"), "utf-8")
+
+
+def encode(text, codec="utf-8"):
+    return text.encode(codec, "surrogateescape")
+
+
+def walk(root, skipped=None):
+    if root.is_file():
+        yield root
+        return
+    for folder, dirs, files in os.walk(root):
+        if skipped is not None:
+            skipped += [os.path.join(folder, d) for d in dirs if d in SKIP_DIRS or os.path.islink(os.path.join(folder, d))]
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        yield from (Path(folder, f) for f in sorted(files))
+
+
+def redact(texts, old={}):
+    """{nome: testo} -> ({nome: testo pulito}, {placeholder: (valore, riga, funzione, nome, tipo)})"""
+    # Un segreto trovato in un punto viene cercato anche dove il contesto non lo rivela.
+    if len(texts) > 1 and sum(map(len, texts.values())) > 500_000:
+        # spawn: fork non e' sicuro mentre l'animazione gira in un altro thread
+        with ProcessPoolExecutor(min(4, os.cpu_count() or 1), multiprocessing.get_context("spawn")) as pool:
+            found = dict(zip(texts, pool.map(find, texts.values(), texts, chunksize=4)))
+    else:
+        found = {name: find(text, name) for name, text in texts.items()}
+    values = {texts[name][s:e] for name, hits in found.items() for s, e, _ in hits}
+    values = sorted((v for v in values if len(v) >= 8 and re.search(r"\d|[^\w\s]|[a-z][A-Z]", v)), key=len, reverse=True)
+    known = re.compile("|".join(map(re.escape, values))) if values else None
+
+    # Lo stesso segreto nello stesso posto riprende il placeholder che aveva: il .txt non cresce a ogni giro.
+    in_use = {tag for text in texts.values() for tag in PLACEHOLDER.findall(text)}
+    reuse = {}
+    for tag, (value, _, func, name, _) in old.items():
+        if tag not in in_use:
+            reuse.setdefault((value, func, name), []).append(tag)
+
+    run, rows, clean = secrets.token_hex(3), {}, {}
+    for name, text in texts.items():
+        lines, out, pos = text.split("\n"), [], 0
+        extra = [(*m.span(), "SECRET") for m in known.finditer(text)] if known else []
+        for start, end, kind in merge(text, found[name] + extra):
+            row, col = text.count("\n", 0, start), start - text.rfind("\n", 0, start) - 1
+            value, func = text[start:end], function_name(lines, row, col)
+            tags = reuse.get((value, func, name))
+            tag = tags.pop(0) if tags else f"__UNAPI_{run}_{len(rows) + 1}__"
+            rows[tag] = (value, row + 1, func, name, kind)
+            out += [text[pos:start], tag]
+            pos = end
+        clean[name] = "".join(out) + text[pos:]
+        if put_back(clean[name], rows)[0] != text:
+            raise RuntimeError(f"{name}: il ripristino non darebbe l'originale, nessun file modificato")
+    return clean, rows
+
+
+def put_back(text, rows):
+    """(testo con i segreti al loro posto, placeholder usati)"""
+    seen = {tag for tag in PLACEHOLDER.findall(text) if tag in rows}
+    return PLACEHOLDER.sub(lambda m: rows[m[0]][0] if m[0] in rows else m[0], text), seen
+
+
+def write_atomic(path, data, like=None):
+    """Un'interruzione non lascia il file a meta'. Senza `like` e' leggibile solo dal proprietario."""
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(3)}.tmp")
+    try:
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        if like:
+            shutil.copymode(like, tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_secrets(path, rows):
+    out = [HEADER]
+    for tag, (value, line, func, name, kind) in rows.items():
+        value, name = (json.dumps(x, ensure_ascii=False) for x in (value, name))
+        out.append(f"{tag}\t{value}\t{line}\t{func}\t{name}\t{kind}\n")
+    write_atomic(path, encode("".join(out)))
+
+
+def load_secrets(path):
+    rows = {}
+    text = path.read_bytes().decode("utf-8-sig", "surrogateescape")
+    for n, line in enumerate(text.split("\n"), 1):
+        line = line.rstrip("\r")
+        if not line.strip() or line.startswith("#"):
+            continue
+        try:
+            tag, value, row, func, name, kind = line.split("\t")
+            rows[tag] = (json.loads(value), row, func, json.loads(name), kind)
+        except ValueError:
+            sys.exit(f"{path}, riga {n}: formato non valido, nessun file modificato")
+    return rows
+
+
+def collect(src, base):
+    """Legge i file di `src`; i nomi sono relativi a `base`."""
+    paths, texts, codec_of, media, omitted, skipped = {}, {}, {}, [], [], []
+    for path in walk(src, skipped):
+        name = os.path.relpath(path, base)
+        paths[name] = path
+        try:
+            text, codec = (None, None) if path.is_symlink() or not path.is_file() else read(path)
+        except OSError:
+            text = None
+        if text is not None and not text.startswith(HEADER):
+            texts[name], codec_of[name] = text, codec
+        elif not path.is_symlink() and re.match("image|font|audio|video", mimetypes.guess_type(name)[0] or ""):
+            media.append(name)
+        elif path.name != LISTING:
+            omitted.append(name)  # es. .p12, .sqlite: potrebbero contenere segreti
+    return paths, texts, codec_of, media, [f"{os.path.relpath(d, base)}/" for d in skipped] + omitted
+
+
+def report(title, names):
+    if names:
+        print(f"  {title}: {', '.join(names[:15])}{f' e altri {len(names) - 15}' if len(names) > 15 else ''}", file=sys.stderr)
+
+
+def unapi(source):
+    """Pulisce sul posto e scrive (o aggiorna) il file dei segreti nella cartella corrente."""
+    here = Path.cwd()
+    listing = here / LISTING
+    old = load_secrets(listing) if listing.exists() else {}
+    if source == "-":
+        texts = {"stdin": sys.stdin.buffer.read().decode("utf-8", "surrogateescape")}
+        clean, rows = animate(ghost_vanish, redact, texts, old)
+        write_secrets(listing, old | rows)
+        sys.stdout.buffer.write(encode(clean["stdin"]))
+        print(f"{len(rows)} segreti in {listing}", file=sys.stderr)
+        return
+
+    src, home = Path(source).resolve(strict=True), Path.home().resolve()
+    if src == home or src in home.parents:
+        sys.exit(f"{src} contiene tutta la tua home: entra nella cartella di un progetto")
+    paths, texts, codec_of, _, omitted = collect(src, here)
+    clean, rows = animate(ghost_vanish, redact, texts, old)
+    if rows:
+        write_secrets(listing, old | rows)  # prima i segreti al sicuro, poi si tocca il codice
+    changed = [name for name in clean if clean[name] != texts[name]]
+    for name in changed:
+        write_atomic(paths[name], encode(clean[name], codec_of[name]), like=paths[name])
+    print(f"{len(rows)} segreti tolti da {len(changed)} file" + (f"\n  segreti: {listing}  (NON condividerlo)" if rows else ""))
+    report("NON controllati", omitted)
+    if rows and any((d / ".git").exists() for d in (here, *here.parents)):
+        ignore = here / ".gitignore"
+        if not ignore.exists() or LISTING not in ignore.read_text(errors="replace"):
+            print(f"  sei in un repository git: aggiungi {LISTING} al .gitignore", file=sys.stderr)
+
+
+def extract(source):
+    """Come unapi, ma lascia intatto l'originale e crea una copia pulita accanto."""
+    src = Path(source).resolve(strict=True)
+    is_dir = src.is_dir()
+    dest = src.with_name(f"{src.name}_clean" if is_dir else f"{src.stem}_clean{src.suffix}")
+    listing = src.with_name(f"{src.name}_secrets.txt")
+    for path in (dest, listing):
+        if path.exists():
+            sys.exit(f"{path} esiste gia': spostalo o cancellalo, non lo sovrascrivo")
+
+    paths, texts, codec_of, media, omitted = collect(src, src if is_dir else src.parent)
+    clean, rows = animate(ghost_vanish, redact, texts)
+    write_secrets(listing, rows)
+    if is_dir:
+        dest.mkdir()
+    for name in [*clean, *media]:
+        out = dest / name if is_dir else dest
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if name in clean:
+            out.write_bytes(encode(clean[name], codec_of[name]))
+            shutil.copymode(paths[name], out)
+        else:
+            shutil.copy(paths[name], out)
+    print(f"{len(rows)} segreti estratti\n  codice pulito: {dest}\n  segreti:       {listing}  (NON condividerlo)")
+    report("NON copiati", omitted)
+
+
+def restore(src, rows):
+    """Reinserisce i segreti sul posto -> (placeholder usati, testi finali)"""
+    seen, texts = set(), []
+    for path in walk(src):
+        try:
+            text, codec = (None, None) if path.is_symlink() or not path.is_file() else read(path)
+        except OSError:
+            continue
+        if text is None or text.startswith(HEADER):
+            continue
+        full, used = put_back(text, rows)
+        if used:
+            write_atomic(path, encode(full, codec), like=path)
+            seen |= used
+        texts.append(full)
+    return seen, texts
+
+
+def apialize(source, listing):
+    """Reinserisce i segreti. Il placeholder e' unico, quindi funziona anche se le righe si sono spostate."""
+    listing = Path(listing).resolve()
+    if not listing.exists():
+        sys.exit(f"non trovo {listing}: lancia apialize dove hai lanciato unapi, o indica il file dei segreti")
+    rows = load_secrets(listing)
+    if source == "-":
+        text = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
+        full, seen = animate(ghost_dance, put_back, text, rows)
+        texts = [full]
+        sys.stdout.buffer.write(encode(full))
+    else:
+        seen, texts = animate(ghost_dance, restore, Path(source).resolve(strict=True), rows)
+
+    expected = rows
+    if seen and not Path(source).is_dir():  # un pezzo solo: quello che sta negli altri file non manca
+        origin = lambda tag: (tag.split("_")[3], rows[tag][3])
+        origins = {origin(tag) for tag in seen}
+        expected = {tag: row for tag, row in rows.items() if origin(tag) in origins}
+    # se il valore c'e' gia', era stato reinserito in un giro precedente
+    missing = {tag: row for tag, row in expected.items() if tag not in seen and not any(row[0] in t for t in texts)}
+    print(f"{len(seen)} segreti reinseriti", file=sys.stderr)
+    for tag, (_, row, func, name, _) in missing.items():
+        print(f"  placeholder mancante: {tag} (era in {name}, riga {row}, funzione {func})", file=sys.stderr)
+    return int(bool(missing))
+
+
+GHOST = [
+    r"    .-'''''-.    ",
+    r"  .'         '.  ",
+    r" /   _     _   \ ",
+    r"|   (o)   (o)   |",
+    r"|       ^       |",
+    r"|    \_____/    |",
+    r"|               |",
+    r"|  _    _    _  |",
+    r" \/ \__/ \__/ \/ ",
+]
+# braccia (sinistra, destra) per riga del corpo: su e giu'
+ARMS = [{3: ("\\  ", "  /"), 4: (" \\_", "_/ ")}, {4: (" .-", "-. "), 5: ("/  ", "  \\")}]
+RAINBOW = [196, 202, 208, 214, 226, 154, 46, 48, 51, 39, 27, 57, 93, 165, 201, 198]
+WIDTH, HEIGHT = 44, 13
+
+
+def ghost_vanish(i):
+    """Fluttua, poi si dissolve in polvere dal basso verso l'alto. Dura 40 fotogrammi."""
+    t, grid = i % 40, {}
+    gone = max(0, t - 12) / 24
+    color = [231, 195, 159, 123, 81, 39, 27, 60, 238][min(8, int(gone * 9))]
+    for y, line in enumerate(GHOST):
+        sway = round(2 * math.sin(t / 4 + y / 2.5) * (0.4 + gone))
+        for x, char in enumerate(line):
+            life = random.Random(x * 31 + y * 977).random() * 0.6 + (len(GHOST) - y) / len(GHOST) * 0.4 - gone
+            if char == " " or life < -0.12:
+                continue
+            drift = 0 if life > 0 else round(-life * 25)
+            grid[14 + x + sway + drift, 3 + y + round(math.sin(t / 5)) - drift // 2] = (char if life > 0 else "*+.'"[(x + t) % 4], color)
+    if t < 12:
+        grid |= {(33 + n, 3): (c, 213) for n, c in enumerate("Buuu!")}
+    return grid
+
+
+def ghost_dance(i):
+    """La testa gira in tondo e i colori scorrono, come il party parrot."""
+    angle, grid = i * math.pi / 5, {}
+    arms = ARMS[i // 5 % 2], ARMS[(i // 5 + 1) % 2]
+    for y, line in enumerate(GHOST):
+        lean = 1 - y / len(GHOST)  # i piedi restano quasi fermi
+        left, right = arms[0].get(y, ("   ",) * 2)[0], arms[1].get(y, ("   ",) * 2)[1]
+        dx, dy = round(6 * math.cos(angle) * lean), round(math.sin(angle))
+        line = line.replace("(o)", "(^)") if i // 5 % 2 else line
+        for x, char in enumerate(left + line + right):
+            if char != " ":
+                face = 2 < y < 6 and 6 < x < 16
+                grid[10 + x + dx, 2 + y + dy] = (char, 231 if face else RAINBOW[(y + i) % len(RAINBOW)])
+    for n, note in enumerate("~*o*~"):
+        grid[(3, 40, 6, 37, 1)[n], (i // 2 + n * 3) % HEIGHT] = (note, RAINBOW[(i + n * 3) % len(RAINBOW)])
+    return grid
+
+
+def animate(scene, work, *args):
+    """Esegue work(*args) mostrando la scena; almeno un giro intero, cosi' si vede. Solo su un terminale vero."""
+    err = sys.stderr
+    if not err.isatty() or os.environ.get("TERM") == "dumb" or min(shutil.get_terminal_size()) <= HEIGHT or shutil.get_terminal_size()[0] <= WIDTH:
+        return work(*args)
+    if os.name == "nt":
+        os.system("")  # abilita i colori ANSI nella console di Windows
+    with ThreadPoolExecutor(1) as pool:
+        job = pool.submit(work, *args)
+        err.write("\x1b[?25l" + "\n" * HEIGHT)
+        try:
+            i = 0
+            while i % 40 or i == 0 or not job.done():
+                grid = scene(i)
+                rows = ("".join(f"\x1b[1;38;5;{grid[x, y][1]}m{grid[x, y][0]}" if (x, y) in grid else " "
+                                for x in range(WIDTH)) for y in range(HEIGHT))
+                err.write(f"\x1b[{HEIGHT}A" + "".join(f"\r{row}\x1b[0m\x1b[K\n" for row in rows))
+                err.flush()
+                time.sleep(0.06)
+                i += 1
+                if job.done() and job.exception():
+                    break
+        finally:
+            err.write(f"\x1b[{HEIGHT}A\r\x1b[J\x1b[0m\x1b[?25h")
+            err.flush()
+    return job.result()
+
+
+def install():
+    """Copia questo file in ~/.local/bin come `unapi`, con `apialize` che punta allo stesso file."""
+    if os.name == "nt":
+        sys.exit("su Windows usa direttamente: python unapi.py   e   python unapi.py apialize")
+    folder = Path.home() / ".local/bin"
+    folder.mkdir(parents=True, exist_ok=True)
+    main_cmd, alias = folder / "unapi", folder / "apialize"
+    for path in (main_cmd, alias):
+        if path.is_symlink() and not path.exists() or path.exists() and b'"""UnAPI:' not in path.read_bytes()[:200]:
+            sys.exit(f"{path} esiste gia' ed e' un altro programma: non lo sovrascrivo")
+    write_atomic(main_cmd, Path(__file__).read_bytes())
+    main_cmd.chmod(0o755)
+    alias.unlink(missing_ok=True)
+    alias.symlink_to("unapi")
+    print(f"installati {main_cmd} e {alias}")
+    if str(folder) not in os.environ.get("PATH", "").split(os.pathsep):
+        print(f'{folder} non e\' nel PATH, aggiungi a ~/.bashrc o ~/.zshrc:\n  export PATH="$HOME/.local/bin:$PATH"')
+
+
+def main():
+    args, command = sys.argv[1:], Path(sys.argv[0]).stem
+    if args and args[0] in ("apialize", "extract", "install"):
+        command = args.pop(0)
+    parser = argparse.ArgumentParser(prog=command, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    if command != "install":
+        parser.add_argument("source", nargs=None if command == "extract" else "?", default=".",
+                            help="file, cartella o - per stdin (predefinito: la cartella corrente)")
+    if command == "apialize":
+        parser.add_argument("secrets", nargs="?", default=LISTING, help=f"file dei segreti (predefinito: ./{LISTING})")
+    args = parser.parse_args(args)
+    try:
+        if command == "install":
+            return install()
+        if command == "apialize":
+            return apialize(args.source, args.secrets)
+        return (extract if command == "extract" else unapi)(args.source)
+    except (OSError, RuntimeError) as e:
+        sys.exit(f"errore: {e}")
+    except KeyboardInterrupt:
+        sys.exit("\ninterrotto")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,746 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 416 284" role="img" aria-label="apialize">
+<style>text{font:bold 15px ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace}g{opacity:0;animation:f 2.40s step-end infinite}@keyframes f{0%{opacity:1}2.500%{opacity:0}}</style>
+<rect width="100%" height="100%" rx="10" fill="#0d1117"/><text x="14" y="26" fill="#7ee787">$ <tspan fill="#e6edf3">apialize</tspan></text>
+<g style="animation-delay:0.00s">
+<text y="48" fill="#ff0000" x="37">~</text>
+<text y="84" fill="#ff0000" x="217 226 235 244 253 262 271 280 289">.-'''''-.</text>
+<text y="102" fill="#ff5f00" x="190 199 289 298">.''.</text>
+<text y="102" fill="#ffaf00" x="370">*</text>
+<text y="120" fill="#ff8700" x="181 217 271 307">/__\</text>
+<text y="138" fill="#ffaf00" x="136 163 307">\||</text>
+<text y="138" fill="#ffffff" x="199 208 217 253 262 271">(o)(o)</text>
+<text y="156" fill="#00ff00" x="64">o</text>
+<text y="156" fill="#ffff00" x="136 145 154 298 307 316">\_||-.</text>
+<text y="156" fill="#ffffff" x="226">^</text>
+<text y="174" fill="#afff00" x="154 298 325">||\</text>
+<text y="174" fill="#ffffff" x="199 208 217 226 235 244 253">\_____/</text>
+<text y="192" fill="#00ff00" x="145 289">||</text>
+<text y="210" fill="#00ff87" x="136 163 208 253 280">|___|</text>
+<text y="210" fill="#00afff" x="343">*</text>
+<text y="228" fill="#00ffff" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="264" fill="#8700ff" x="19">~</text>
+</g>
+<g style="animation-delay:0.06s">
+<text y="48" fill="#ff5f00" x="37">~</text>
+<text y="102" fill="#ff5f00" x="208 217 226 235 244 253 262 271 280">.-'''''-.</text>
+<text y="102" fill="#ffff00" x="370">*</text>
+<text y="120" fill="#ff8700" x="181 190 280 289">.''.</text>
+<text y="138" fill="#ffaf00" x="172 208 262 298">/__\</text>
+<text y="156" fill="#00ff87" x="64">o</text>
+<text y="156" fill="#ffff00" x="127 154 298">\||</text>
+<text y="156" fill="#ffffff" x="190 199 208 244 253 262">(o)(o)</text>
+<text y="174" fill="#afff00" x="136 145 154 298 307 316">\_||-.</text>
+<text y="174" fill="#ffffff" x="226">^</text>
+<text y="192" fill="#00ff00" x="145 289 316">||\</text>
+<text y="192" fill="#ffffff" x="190 199 208 217 226 235 244">\_____/</text>
+<text y="210" fill="#00ff87" x="145 289">||</text>
+<text y="210" fill="#005fff" x="343">*</text>
+<text y="228" fill="#00ffff" x="136 163 208 253 280">|___|</text>
+<text y="246" fill="#00afff" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="264" fill="#d700ff" x="19">~</text>
+</g>
+<g style="animation-delay:0.12s">
+<text y="48" fill="#ff00ff" x="19">~</text>
+<text y="66" fill="#ff8700" x="37">~</text>
+<text y="102" fill="#ff8700" x="181 190 199 208 217 226 235 244 253">.-'''''-.</text>
+<text y="120" fill="#ffaf00" x="163 172 262 271">.''.</text>
+<text y="120" fill="#afff00" x="370">*</text>
+<text y="138" fill="#ffff00" x="145 181 235 271">/__\</text>
+<text y="156" fill="#afff00" x="109 136 280">\||</text>
+<text y="156" fill="#ffffff" x="172 181 190 226 235 244">(o)(o)</text>
+<text y="174" fill="#00ffff" x="64">o</text>
+<text y="174" fill="#00ff00" x="118 127 136 280 289 298">\_||-.</text>
+<text y="174" fill="#ffffff" x="208">^</text>
+<text y="192" fill="#00ff87" x="136 280 307">||\</text>
+<text y="192" fill="#ffffff" x="181 190 199 208 217 226 235">\_____/</text>
+<text y="210" fill="#00ffff" x="136 280">||</text>
+<text y="228" fill="#00afff" x="127 154 199 244 271">|___|</text>
+<text y="228" fill="#5f00ff" x="343">*</text>
+<text y="246" fill="#005fff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:0.18s">
+<text y="48" fill="#ff0087" x="19">~</text>
+<text y="66" fill="#ffaf00" x="37">~</text>
+<text y="102" fill="#ffaf00" x="145 154 163 172 181 190 199 208 217">.-'''''-.</text>
+<text y="120" fill="#ffff00" x="127 136 226 235">.''.</text>
+<text y="120" fill="#00ff00" x="370">*</text>
+<text y="138" fill="#afff00" x="127 163 217 253">/__\</text>
+<text y="156" fill="#00ff00" x="91 118 262">\||</text>
+<text y="156" fill="#ffffff" x="154 163 172 208 217 226">(o)(o)</text>
+<text y="174" fill="#00afff" x="64">o</text>
+<text y="174" fill="#00ff87" x="100 109 118 262 271 280">\_||-.</text>
+<text y="174" fill="#ffffff" x="190">^</text>
+<text y="192" fill="#00ffff" x="118 262 289">||\</text>
+<text y="192" fill="#ffffff" x="163 172 181 190 199 208 217">\_____/</text>
+<text y="210" fill="#00afff" x="118 262">||</text>
+<text y="228" fill="#005fff" x="127 154 199 244 271">|___|</text>
+<text y="228" fill="#8700ff" x="343">*</text>
+<text y="246" fill="#5f00ff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:0.24s">
+<text y="66" fill="#ff0000" x="19">~</text>
+<text y="84" fill="#ffff00" x="37">~</text>
+<text y="102" fill="#ffff00" x="118 127 136 145 154 163 172 181 190">.-'''''-.</text>
+<text y="120" fill="#afff00" x="109 118 208 217">.''.</text>
+<text y="138" fill="#00ff00" x="100 136 190 226">/__\</text>
+<text y="138" fill="#00ff87" x="370">*</text>
+<text y="156" fill="#00ff87" x="73 100 244">\||</text>
+<text y="156" fill="#ffffff" x="136 145 154 190 199 208">(o)(o)</text>
+<text y="174" fill="#00ffff" x="82 91 100 244 253 262">\_||-.</text>
+<text y="174" fill="#ffffff" x="172">^</text>
+<text y="192" fill="#005fff" x="64">o</text>
+<text y="192" fill="#00afff" x="109 253 280">||\</text>
+<text y="192" fill="#ffffff" x="154 163 172 181 190 199 208">\_____/</text>
+<text y="210" fill="#005fff" x="109 253">||</text>
+<text y="228" fill="#5f00ff" x="118 145 190 235 262">|___|</text>
+<text y="246" fill="#8700ff" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="246" fill="#d700ff" x="343">*</text>
+</g>
+<g style="animation-delay:0.30s">
+<text y="66" fill="#ff5f00" x="19">~</text>
+<text y="84" fill="#afff00" x="37 109 118 127 136 145 154 163 172 181">~.-'''''-.</text>
+<text y="102" fill="#00ff00" x="100 109 199 208">.''.</text>
+<text y="120" fill="#00ff87" x="91 127 181 217">/__\</text>
+<text y="138" fill="#00ffff" x="91 235 262 370">||/*</text>
+<text y="138" fill="#ffffff" x="127 136 145 181 190 199">(^)(^)</text>
+<text y="156" fill="#00afff" x="82 91 100 244 253 262">.-||_/</text>
+<text y="156" fill="#ffffff" x="172">^</text>
+<text y="174" fill="#005fff" x="73 100 244">/||</text>
+<text y="174" fill="#ffffff" x="145 154 163 172 181 190 199">\_____/</text>
+<text y="192" fill="#5f00ff" x="64 109 253">o||</text>
+<text y="210" fill="#8700ff" x="118 145 190 235 262">|___|</text>
+<text y="228" fill="#d700ff" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="246" fill="#ff00ff" x="343">*</text>
+</g>
+<g style="animation-delay:0.36s">
+<text y="66" fill="#00ff00" x="118 127 136 145 154 163 172 181 190">.-'''''-.</text>
+<text y="84" fill="#ff8700" x="19">~</text>
+<text y="84" fill="#00ff87" x="109 118 208 217">.''.</text>
+<text y="102" fill="#00ff00" x="37">~</text>
+<text y="102" fill="#00ffff" x="100 136 190 226">/__\</text>
+<text y="120" fill="#00afff" x="100 244 271">||/</text>
+<text y="120" fill="#ffffff" x="136 145 154 190 199 208">(^)(^)</text>
+<text y="138" fill="#005fff" x="82 91 100 244 253 262">.-||_/</text>
+<text y="138" fill="#ffffff" x="172">^</text>
+<text y="156" fill="#5f00ff" x="82 109 253">/||</text>
+<text y="156" fill="#ffffff" x="154 163 172 181 190 199 208">\_____/</text>
+<text y="156" fill="#00afff" x="370">*</text>
+<text y="174" fill="#8700ff" x="109 253">||</text>
+<text y="192" fill="#d700ff" x="118 145 190 235 262">|___|</text>
+<text y="210" fill="#8700ff" x="64">o</text>
+<text y="210" fill="#ff00ff" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="264" fill="#ff0087" x="343">*</text>
+</g>
+<g style="animation-delay:0.42s">
+<text y="66" fill="#00ff87" x="145 154 163 172 181 190 199 208 217">.-'''''-.</text>
+<text y="84" fill="#ffaf00" x="19">~</text>
+<text y="84" fill="#00ffff" x="127 136 226 235">.''.</text>
+<text y="102" fill="#00ff87" x="37">~</text>
+<text y="102" fill="#00afff" x="127 163 217 253">/__\</text>
+<text y="120" fill="#005fff" x="118 262 289">||/</text>
+<text y="120" fill="#ffffff" x="154 163 172 208 217 226">(^)(^)</text>
+<text y="138" fill="#5f00ff" x="100 109 118 262 271 280">.-||_/</text>
+<text y="138" fill="#ffffff" x="190">^</text>
+<text y="156" fill="#8700ff" x="91 118 262">/||</text>
+<text y="156" fill="#ffffff" x="163 172 181 190 199 208 217">\_____/</text>
+<text y="156" fill="#005fff" x="370">*</text>
+<text y="174" fill="#d700ff" x="118 262">||</text>
+<text y="192" fill="#ff00ff" x="127 154 199 244 271">|___|</text>
+<text y="210" fill="#d700ff" x="64">o</text>
+<text y="210" fill="#ff0087" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="264" fill="#ff0000" x="343">*</text>
+</g>
+<g style="animation-delay:0.48s">
+<text y="48" fill="#ff5f00" x="343">*</text>
+<text y="66" fill="#00ffff" x="181 190 199 208 217 226 235 244 253">.-'''''-.</text>
+<text y="84" fill="#00afff" x="163 172 262 271">.''.</text>
+<text y="102" fill="#ffff00" x="19">~</text>
+<text y="102" fill="#005fff" x="145 181 235 271">/__\</text>
+<text y="120" fill="#00ffff" x="37">~</text>
+<text y="120" fill="#5f00ff" x="136 280 307">||/</text>
+<text y="120" fill="#ffffff" x="172 181 190 226 235 244">(^)(^)</text>
+<text y="138" fill="#8700ff" x="118 127 136 280 289 298">.-||_/</text>
+<text y="138" fill="#ffffff" x="208">^</text>
+<text y="156" fill="#d700ff" x="109 136 280">/||</text>
+<text y="156" fill="#ffffff" x="181 190 199 208 217 226 235">\_____/</text>
+<text y="174" fill="#ff00ff" x="136 280">||</text>
+<text y="174" fill="#5f00ff" x="370">*</text>
+<text y="192" fill="#ff0087" x="127 154 199 244 271">|___|</text>
+<text y="210" fill="#ff0000" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="228" fill="#ff00ff" x="64">o</text>
+</g>
+<g style="animation-delay:0.54s">
+<text y="48" fill="#ff8700" x="343">*</text>
+<text y="66" fill="#00afff" x="208 217 226 235 244 253 262 271 280">.-'''''-.</text>
+<text y="84" fill="#005fff" x="181 190 280 289">.''.</text>
+<text y="102" fill="#afff00" x="19">~</text>
+<text y="102" fill="#5f00ff" x="172 208 262 298">/__\</text>
+<text y="120" fill="#00afff" x="37">~</text>
+<text y="120" fill="#8700ff" x="154 298 325">||/</text>
+<text y="120" fill="#ffffff" x="190 199 208 244 253 262">(^)(^)</text>
+<text y="138" fill="#d700ff" x="136 145 154 298 307 316">.-||_/</text>
+<text y="138" fill="#ffffff" x="226">^</text>
+<text y="156" fill="#ff00ff" x="118 145 289">/||</text>
+<text y="156" fill="#ffffff" x="190 199 208 217 226 235 244">\_____/</text>
+<text y="174" fill="#ff0087" x="145 289">||</text>
+<text y="174" fill="#8700ff" x="370">*</text>
+<text y="192" fill="#ff0000" x="136 163 208 253 280">|___|</text>
+<text y="210" fill="#ff5f00" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="228" fill="#ff0087" x="64">o</text>
+</g>
+<g style="animation-delay:0.60s">
+<text y="66" fill="#ffaf00" x="343">*</text>
+<text y="84" fill="#005fff" x="217 226 235 244 253 262 271 280 289">.-'''''-.</text>
+<text y="102" fill="#5f00ff" x="190 199 289 298">.''.</text>
+<text y="120" fill="#00ff00" x="19">~</text>
+<text y="120" fill="#8700ff" x="181 217 271 307">/__\</text>
+<text y="138" fill="#005fff" x="37">~</text>
+<text y="138" fill="#d700ff" x="136 163 307">\||</text>
+<text y="138" fill="#ffffff" x="199 208 217 253 262 271">(o)(o)</text>
+<text y="156" fill="#ff00ff" x="136 145 154 298 307 316">\_||-.</text>
+<text y="156" fill="#ffffff" x="226">^</text>
+<text y="174" fill="#ff0087" x="154 298 325">||\</text>
+<text y="174" fill="#ffffff" x="199 208 217 226 235 244 253">\_____/</text>
+<text y="192" fill="#ff0000" x="145 289">||</text>
+<text y="192" fill="#d700ff" x="370">*</text>
+<text y="210" fill="#ff5f00" x="136 163 208 253 280">|___|</text>
+<text y="228" fill="#ff8700" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="246" fill="#ff0000" x="64">o</text>
+</g>
+<g style="animation-delay:0.66s">
+<text y="66" fill="#ffff00" x="343">*</text>
+<text y="102" fill="#5f00ff" x="208 217 226 235 244 253 262 271 280">.-'''''-.</text>
+<text y="120" fill="#00ff87" x="19">~</text>
+<text y="120" fill="#8700ff" x="181 190 280 289">.''.</text>
+<text y="138" fill="#5f00ff" x="37">~</text>
+<text y="138" fill="#d700ff" x="172 208 262 298">/__\</text>
+<text y="156" fill="#ff00ff" x="127 154 298">\||</text>
+<text y="156" fill="#ffffff" x="190 199 208 244 253 262">(o)(o)</text>
+<text y="174" fill="#ff0087" x="136 145 154 298 307 316">\_||-.</text>
+<text y="174" fill="#ffffff" x="226">^</text>
+<text y="192" fill="#ff0000" x="145 289 316">||\</text>
+<text y="192" fill="#ffffff" x="190 199 208 217 226 235 244">\_____/</text>
+<text y="192" fill="#ff00ff" x="370">*</text>
+<text y="210" fill="#ff5f00" x="145 289">||</text>
+<text y="228" fill="#ff8700" x="136 163 208 253 280">|___|</text>
+<text y="246" fill="#ff5f00" x="64">o</text>
+<text y="246" fill="#ffaf00" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:0.72s">
+<text y="84" fill="#afff00" x="343">*</text>
+<text y="102" fill="#8700ff" x="181 190 199 208 217 226 235 244 253">.-'''''-.</text>
+<text y="120" fill="#d700ff" x="163 172 262 271">.''.</text>
+<text y="138" fill="#00ffff" x="19">~</text>
+<text y="138" fill="#ff00ff" x="145 181 235 271">/__\</text>
+<text y="156" fill="#8700ff" x="37">~</text>
+<text y="156" fill="#ff0087" x="109 136 280">\||</text>
+<text y="156" fill="#ffffff" x="172 181 190 226 235 244">(o)(o)</text>
+<text y="174" fill="#ff0000" x="118 127 136 280 289 298">\_||-.</text>
+<text y="174" fill="#ffffff" x="208">^</text>
+<text y="192" fill="#ff5f00" x="136 280 307">||\</text>
+<text y="192" fill="#ffffff" x="181 190 199 208 217 226 235">\_____/</text>
+<text y="210" fill="#ff8700" x="136 280">||</text>
+<text y="210" fill="#ff0087" x="370">*</text>
+<text y="228" fill="#ffaf00" x="127 154 199 244 271">|___|</text>
+<text y="246" fill="#ffff00" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="264" fill="#ff8700" x="64">o</text>
+</g>
+<g style="animation-delay:0.78s">
+<text y="84" fill="#00ff00" x="343">*</text>
+<text y="102" fill="#d700ff" x="145 154 163 172 181 190 199 208 217">.-'''''-.</text>
+<text y="120" fill="#ff00ff" x="127 136 226 235">.''.</text>
+<text y="138" fill="#00afff" x="19">~</text>
+<text y="138" fill="#ff0087" x="127 163 217 253">/__\</text>
+<text y="156" fill="#d700ff" x="37">~</text>
+<text y="156" fill="#ff0000" x="91 118 262">\||</text>
+<text y="156" fill="#ffffff" x="154 163 172 208 217 226">(o)(o)</text>
+<text y="174" fill="#ff5f00" x="100 109 118 262 271 280">\_||-.</text>
+<text y="174" fill="#ffffff" x="190">^</text>
+<text y="192" fill="#ff8700" x="118 262 289">||\</text>
+<text y="192" fill="#ffffff" x="163 172 181 190 199 208 217">\_____/</text>
+<text y="210" fill="#ffaf00" x="118 262">||</text>
+<text y="210" fill="#ff0000" x="370">*</text>
+<text y="228" fill="#ffff00" x="127 154 199 244 271">|___|</text>
+<text y="246" fill="#afff00" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="264" fill="#ffaf00" x="64">o</text>
+</g>
+<g style="animation-delay:0.84s">
+<text y="48" fill="#ffff00" x="64">o</text>
+<text y="102" fill="#ff00ff" x="118 127 136 145 154 163 172 181 190">.-'''''-.</text>
+<text y="102" fill="#00ff87" x="343">*</text>
+<text y="120" fill="#ff0087" x="109 118 208 217">.''.</text>
+<text y="138" fill="#ff0000" x="100 136 190 226">/__\</text>
+<text y="156" fill="#005fff" x="19">~</text>
+<text y="156" fill="#ff5f00" x="73 100 244">\||</text>
+<text y="156" fill="#ffffff" x="136 145 154 190 199 208">(o)(o)</text>
+<text y="174" fill="#ff00ff" x="37">~</text>
+<text y="174" fill="#ff8700" x="82 91 100 244 253 262">\_||-.</text>
+<text y="174" fill="#ffffff" x="172">^</text>
+<text y="192" fill="#ffaf00" x="109 253 280">||\</text>
+<text y="192" fill="#ffffff" x="154 163 172 181 190 199 208">\_____/</text>
+<text y="210" fill="#ffff00" x="109 253">||</text>
+<text y="228" fill="#afff00" x="118 145 190 235 262">|___|</text>
+<text y="228" fill="#ff5f00" x="370">*</text>
+<text y="246" fill="#00ff00" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:0.90s">
+<text y="48" fill="#afff00" x="64">o</text>
+<text y="84" fill="#ff0087" x="109 118 127 136 145 154 163 172 181">.-'''''-.</text>
+<text y="102" fill="#ff0000" x="100 109 199 208">.''.</text>
+<text y="102" fill="#00ffff" x="343">*</text>
+<text y="120" fill="#ff5f00" x="91 127 181 217">/__\</text>
+<text y="138" fill="#ff8700" x="91 235 262">||/</text>
+<text y="138" fill="#ffffff" x="127 136 145 181 190 199">(^)(^)</text>
+<text y="156" fill="#5f00ff" x="19">~</text>
+<text y="156" fill="#ffaf00" x="82 91 100 244 253 262">.-||_/</text>
+<text y="156" fill="#ffffff" x="172">^</text>
+<text y="174" fill="#ff0087" x="37">~</text>
+<text y="174" fill="#ffff00" x="73 100 244">/||</text>
+<text y="174" fill="#ffffff" x="145 154 163 172 181 190 199">\_____/</text>
+<text y="192" fill="#afff00" x="109 253">||</text>
+<text y="210" fill="#00ff00" x="118 145 190 235 262">|___|</text>
+<text y="228" fill="#00ff87" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="228" fill="#ff8700" x="370">*</text>
+</g>
+<g style="animation-delay:0.96s">
+<text y="66" fill="#00ff00" x="64">o</text>
+<text y="66" fill="#ff0000" x="118 127 136 145 154 163 172 181 190">.-'''''-.</text>
+<text y="84" fill="#ff5f00" x="109 118 208 217">.''.</text>
+<text y="102" fill="#ff8700" x="100 136 190 226">/__\</text>
+<text y="120" fill="#ffaf00" x="100 244 271">||/</text>
+<text y="120" fill="#ffffff" x="136 145 154 190 199 208">(^)(^)</text>
+<text y="120" fill="#00afff" x="343">*</text>
+<text y="138" fill="#ffff00" x="82 91 100 244 253 262">.-||_/</text>
+<text y="138" fill="#ffffff" x="172">^</text>
+<text y="156" fill="#afff00" x="82 109 253">/||</text>
+<text y="156" fill="#ffffff" x="154 163 172 181 190 199 208">\_____/</text>
+<text y="174" fill="#8700ff" x="19">~</text>
+<text y="174" fill="#00ff00" x="109 253">||</text>
+<text y="192" fill="#ff0000" x="37">~</text>
+<text y="192" fill="#00ff87" x="118 145 190 235 262">|___|</text>
+<text y="210" fill="#00ffff" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="246" fill="#ffaf00" x="370">*</text>
+</g>
+<g style="animation-delay:1.02s">
+<text y="66" fill="#00ff87" x="64">o</text>
+<text y="66" fill="#ff5f00" x="145 154 163 172 181 190 199 208 217">.-'''''-.</text>
+<text y="84" fill="#ff8700" x="127 136 226 235">.''.</text>
+<text y="102" fill="#ffaf00" x="127 163 217 253">/__\</text>
+<text y="120" fill="#ffff00" x="118 262 289">||/</text>
+<text y="120" fill="#ffffff" x="154 163 172 208 217 226">(^)(^)</text>
+<text y="120" fill="#005fff" x="343">*</text>
+<text y="138" fill="#afff00" x="100 109 118 262 271 280">.-||_/</text>
+<text y="138" fill="#ffffff" x="190">^</text>
+<text y="156" fill="#00ff00" x="91 118 262">/||</text>
+<text y="156" fill="#ffffff" x="163 172 181 190 199 208 217">\_____/</text>
+<text y="174" fill="#d700ff" x="19">~</text>
+<text y="174" fill="#00ff87" x="118 262">||</text>
+<text y="192" fill="#ff5f00" x="37">~</text>
+<text y="192" fill="#00ffff" x="127 154 199 244 271">|___|</text>
+<text y="210" fill="#00afff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="246" fill="#ffff00" x="370">*</text>
+</g>
+<g style="animation-delay:1.08s">
+<text y="66" fill="#ff8700" x="181 190 199 208 217 226 235 244 253">.-'''''-.</text>
+<text y="84" fill="#00ffff" x="64">o</text>
+<text y="84" fill="#ffaf00" x="163 172 262 271">.''.</text>
+<text y="102" fill="#ffff00" x="145 181 235 271">/__\</text>
+<text y="120" fill="#afff00" x="136 280 307">||/</text>
+<text y="120" fill="#ffffff" x="172 181 190 226 235 244">(^)(^)</text>
+<text y="138" fill="#00ff00" x="118 127 136 280 289 298">.-||_/</text>
+<text y="138" fill="#ffffff" x="208">^</text>
+<text y="138" fill="#5f00ff" x="343">*</text>
+<text y="156" fill="#00ff87" x="109 136 280">/||</text>
+<text y="156" fill="#ffffff" x="181 190 199 208 217 226 235">\_____/</text>
+<text y="174" fill="#00ffff" x="136 280">||</text>
+<text y="192" fill="#ff00ff" x="19">~</text>
+<text y="192" fill="#00afff" x="127 154 199 244 271">|___|</text>
+<text y="210" fill="#ff8700" x="37">~</text>
+<text y="210" fill="#005fff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="264" fill="#afff00" x="370">*</text>
+</g>
+<g style="animation-delay:1.14s">
+<text y="66" fill="#ffaf00" x="208 217 226 235 244 253 262 271 280">.-'''''-.</text>
+<text y="84" fill="#00afff" x="64">o</text>
+<text y="84" fill="#ffff00" x="181 190 280 289">.''.</text>
+<text y="102" fill="#afff00" x="172 208 262 298">/__\</text>
+<text y="120" fill="#00ff00" x="154 298 325">||/</text>
+<text y="120" fill="#ffffff" x="190 199 208 244 253 262">(^)(^)</text>
+<text y="138" fill="#00ff87" x="136 145 154 298 307 316">.-||_/</text>
+<text y="138" fill="#ffffff" x="226">^</text>
+<text y="138" fill="#8700ff" x="343">*</text>
+<text y="156" fill="#00ffff" x="118 145 289">/||</text>
+<text y="156" fill="#ffffff" x="190 199 208 217 226 235 244">\_____/</text>
+<text y="174" fill="#00afff" x="145 289">||</text>
+<text y="192" fill="#ff0087" x="19">~</text>
+<text y="192" fill="#005fff" x="136 163 208 253 280">|___|</text>
+<text y="210" fill="#ffaf00" x="37">~</text>
+<text y="210" fill="#5f00ff" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="264" fill="#00ff00" x="370">*</text>
+</g>
+<g style="animation-delay:1.20s">
+<text y="48" fill="#00ff87" x="370">*</text>
+<text y="84" fill="#ffff00" x="217 226 235 244 253 262 271 280 289">.-'''''-.</text>
+<text y="102" fill="#005fff" x="64">o</text>
+<text y="102" fill="#afff00" x="190 199 289 298">.''.</text>
+<text y="120" fill="#00ff00" x="181 217 271 307">/__\</text>
+<text y="138" fill="#00ff87" x="136 163 307">\||</text>
+<text y="138" fill="#ffffff" x="199 208 217 253 262 271">(o)(o)</text>
+<text y="156" fill="#00ffff" x="136 145 154 298 307 316">\_||-.</text>
+<text y="156" fill="#ffffff" x="226">^</text>
+<text y="156" fill="#d700ff" x="343">*</text>
+<text y="174" fill="#00afff" x="154 298 325">||\</text>
+<text y="174" fill="#ffffff" x="199 208 217 226 235 244 253">\_____/</text>
+<text y="192" fill="#005fff" x="145 289">||</text>
+<text y="210" fill="#ff0000" x="19">~</text>
+<text y="210" fill="#5f00ff" x="136 163 208 253 280">|___|</text>
+<text y="228" fill="#ffff00" x="37">~</text>
+<text y="228" fill="#8700ff" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:1.26s">
+<text y="48" fill="#00ffff" x="370">*</text>
+<text y="102" fill="#5f00ff" x="64">o</text>
+<text y="102" fill="#afff00" x="208 217 226 235 244 253 262 271 280">.-'''''-.</text>
+<text y="120" fill="#00ff00" x="181 190 280 289">.''.</text>
+<text y="138" fill="#00ff87" x="172 208 262 298">/__\</text>
+<text y="156" fill="#00ffff" x="127 154 298">\||</text>
+<text y="156" fill="#ffffff" x="190 199 208 244 253 262">(o)(o)</text>
+<text y="156" fill="#ff00ff" x="343">*</text>
+<text y="174" fill="#00afff" x="136 145 154 298 307 316">\_||-.</text>
+<text y="174" fill="#ffffff" x="226">^</text>
+<text y="192" fill="#005fff" x="145 289 316">||\</text>
+<text y="192" fill="#ffffff" x="190 199 208 217 226 235 244">\_____/</text>
+<text y="210" fill="#ff5f00" x="19">~</text>
+<text y="210" fill="#5f00ff" x="145 289">||</text>
+<text y="228" fill="#afff00" x="37">~</text>
+<text y="228" fill="#8700ff" x="136 163 208 253 280">|___|</text>
+<text y="246" fill="#d700ff" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:1.32s">
+<text y="66" fill="#00afff" x="370">*</text>
+<text y="102" fill="#00ff00" x="181 190 199 208 217 226 235 244 253">.-'''''-.</text>
+<text y="120" fill="#8700ff" x="64">o</text>
+<text y="120" fill="#00ff87" x="163 172 262 271">.''.</text>
+<text y="138" fill="#00ffff" x="145 181 235 271">/__\</text>
+<text y="156" fill="#00afff" x="109 136 280">\||</text>
+<text y="156" fill="#ffffff" x="172 181 190 226 235 244">(o)(o)</text>
+<text y="174" fill="#005fff" x="118 127 136 280 289 298">\_||-.</text>
+<text y="174" fill="#ffffff" x="208">^</text>
+<text y="174" fill="#ff0087" x="343">*</text>
+<text y="192" fill="#5f00ff" x="136 280 307">||\</text>
+<text y="192" fill="#ffffff" x="181 190 199 208 217 226 235">\_____/</text>
+<text y="210" fill="#8700ff" x="136 280">||</text>
+<text y="228" fill="#ff8700" x="19">~</text>
+<text y="228" fill="#d700ff" x="127 154 199 244 271">|___|</text>
+<text y="246" fill="#00ff00" x="37">~</text>
+<text y="246" fill="#ff00ff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:1.38s">
+<text y="66" fill="#005fff" x="370">*</text>
+<text y="102" fill="#00ff87" x="145 154 163 172 181 190 199 208 217">.-'''''-.</text>
+<text y="120" fill="#d700ff" x="64">o</text>
+<text y="120" fill="#00ffff" x="127 136 226 235">.''.</text>
+<text y="138" fill="#00afff" x="127 163 217 253">/__\</text>
+<text y="156" fill="#005fff" x="91 118 262">\||</text>
+<text y="156" fill="#ffffff" x="154 163 172 208 217 226">(o)(o)</text>
+<text y="174" fill="#5f00ff" x="100 109 118 262 271 280">\_||-.</text>
+<text y="174" fill="#ffffff" x="190">^</text>
+<text y="174" fill="#ff0000" x="343">*</text>
+<text y="192" fill="#8700ff" x="118 262 289">||\</text>
+<text y="192" fill="#ffffff" x="163 172 181 190 199 208 217">\_____/</text>
+<text y="210" fill="#d700ff" x="118 262">||</text>
+<text y="228" fill="#ffaf00" x="19">~</text>
+<text y="228" fill="#ff00ff" x="127 154 199 244 271">|___|</text>
+<text y="246" fill="#00ff87" x="37">~</text>
+<text y="246" fill="#ff0087" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:1.44s">
+<text y="84" fill="#5f00ff" x="370">*</text>
+<text y="102" fill="#00ffff" x="118 127 136 145 154 163 172 181 190">.-'''''-.</text>
+<text y="120" fill="#00afff" x="109 118 208 217">.''.</text>
+<text y="138" fill="#ff00ff" x="64">o</text>
+<text y="138" fill="#005fff" x="100 136 190 226">/__\</text>
+<text y="156" fill="#5f00ff" x="73 100 244">\||</text>
+<text y="156" fill="#ffffff" x="136 145 154 190 199 208">(o)(o)</text>
+<text y="174" fill="#8700ff" x="82 91 100 244 253 262">\_||-.</text>
+<text y="174" fill="#ffffff" x="172">^</text>
+<text y="192" fill="#d700ff" x="109 253 280">||\</text>
+<text y="192" fill="#ffffff" x="154 163 172 181 190 199 208">\_____/</text>
+<text y="192" fill="#ff5f00" x="343">*</text>
+<text y="210" fill="#ff00ff" x="109 253">||</text>
+<text y="228" fill="#ff0087" x="118 145 190 235 262">|___|</text>
+<text y="246" fill="#ffff00" x="19">~</text>
+<text y="246" fill="#ff0000" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="264" fill="#00ffff" x="37">~</text>
+</g>
+<g style="animation-delay:1.50s">
+<text y="84" fill="#00afff" x="109 118 127 136 145 154 163 172 181">.-'''''-.</text>
+<text y="84" fill="#8700ff" x="370">*</text>
+<text y="102" fill="#005fff" x="100 109 199 208">.''.</text>
+<text y="120" fill="#5f00ff" x="91 127 181 217">/__\</text>
+<text y="138" fill="#ff0087" x="64">o</text>
+<text y="138" fill="#8700ff" x="91 235 262">||/</text>
+<text y="138" fill="#ffffff" x="127 136 145 181 190 199">(^)(^)</text>
+<text y="156" fill="#d700ff" x="82 91 100 244 253 262">.-||_/</text>
+<text y="156" fill="#ffffff" x="172">^</text>
+<text y="174" fill="#ff00ff" x="73 100 244">/||</text>
+<text y="174" fill="#ffffff" x="145 154 163 172 181 190 199">\_____/</text>
+<text y="192" fill="#ff0087" x="109 253">||</text>
+<text y="192" fill="#ff8700" x="343">*</text>
+<text y="210" fill="#ff0000" x="118 145 190 235 262">|___|</text>
+<text y="228" fill="#ff5f00" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="246" fill="#afff00" x="19">~</text>
+<text y="264" fill="#00afff" x="37">~</text>
+</g>
+<g style="animation-delay:1.56s">
+<text y="48" fill="#005fff" x="37">~</text>
+<text y="66" fill="#005fff" x="118 127 136 145 154 163 172 181 190">.-'''''-.</text>
+<text y="84" fill="#5f00ff" x="109 118 208 217">.''.</text>
+<text y="102" fill="#8700ff" x="100 136 190 226">/__\</text>
+<text y="102" fill="#d700ff" x="370">*</text>
+<text y="120" fill="#d700ff" x="100 244 271">||/</text>
+<text y="120" fill="#ffffff" x="136 145 154 190 199 208">(^)(^)</text>
+<text y="138" fill="#ff00ff" x="82 91 100 244 253 262">.-||_/</text>
+<text y="138" fill="#ffffff" x="172">^</text>
+<text y="156" fill="#ff0000" x="64">o</text>
+<text y="156" fill="#ff0087" x="82 109 253">/||</text>
+<text y="156" fill="#ffffff" x="154 163 172 181 190 199 208">\_____/</text>
+<text y="174" fill="#ff0000" x="109 253">||</text>
+<text y="192" fill="#ff5f00" x="118 145 190 235 262">|___|</text>
+<text y="210" fill="#ff8700" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="210" fill="#ffaf00" x="343">*</text>
+<text y="264" fill="#00ff00" x="19">~</text>
+</g>
+<g style="animation-delay:1.62s">
+<text y="48" fill="#5f00ff" x="37">~</text>
+<text y="66" fill="#5f00ff" x="145 154 163 172 181 190 199 208 217">.-'''''-.</text>
+<text y="84" fill="#8700ff" x="127 136 226 235">.''.</text>
+<text y="102" fill="#d700ff" x="127 163 217 253">/__\</text>
+<text y="102" fill="#ff00ff" x="370">*</text>
+<text y="120" fill="#ff00ff" x="118 262 289">||/</text>
+<text y="120" fill="#ffffff" x="154 163 172 208 217 226">(^)(^)</text>
+<text y="138" fill="#ff0087" x="100 109 118 262 271 280">.-||_/</text>
+<text y="138" fill="#ffffff" x="190">^</text>
+<text y="156" fill="#ff5f00" x="64">o</text>
+<text y="156" fill="#ff0000" x="91 118 262">/||</text>
+<text y="156" fill="#ffffff" x="163 172 181 190 199 208 217">\_____/</text>
+<text y="174" fill="#ff5f00" x="118 262">||</text>
+<text y="192" fill="#ff8700" x="127 154 199 244 271">|___|</text>
+<text y="210" fill="#ffaf00" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="210" fill="#ffff00" x="343">*</text>
+<text y="264" fill="#00ff87" x="19">~</text>
+</g>
+<g style="animation-delay:1.68s">
+<text y="48" fill="#00ffff" x="19">~</text>
+<text y="66" fill="#8700ff" x="37 181 190 199 208 217 226 235 244 253">~.-'''''-.</text>
+<text y="84" fill="#d700ff" x="163 172 262 271">.''.</text>
+<text y="102" fill="#ff00ff" x="145 181 235 271">/__\</text>
+<text y="120" fill="#ff0087" x="136 280 307 370">||/*</text>
+<text y="120" fill="#ffffff" x="172 181 190 226 235 244">(^)(^)</text>
+<text y="138" fill="#ff0000" x="118 127 136 280 289 298">.-||_/</text>
+<text y="138" fill="#ffffff" x="208">^</text>
+<text y="156" fill="#ff5f00" x="109 136 280">/||</text>
+<text y="156" fill="#ffffff" x="181 190 199 208 217 226 235">\_____/</text>
+<text y="174" fill="#ff8700" x="64 136 280">o||</text>
+<text y="192" fill="#ffaf00" x="127 154 199 244 271">|___|</text>
+<text y="210" fill="#ffff00" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="228" fill="#afff00" x="343">*</text>
+</g>
+<g style="animation-delay:1.74s">
+<text y="48" fill="#00afff" x="19">~</text>
+<text y="66" fill="#d700ff" x="37 208 217 226 235 244 253 262 271 280">~.-'''''-.</text>
+<text y="84" fill="#ff00ff" x="181 190 280 289">.''.</text>
+<text y="102" fill="#ff0087" x="172 208 262 298">/__\</text>
+<text y="120" fill="#ff0000" x="154 298 325 370">||/*</text>
+<text y="120" fill="#ffffff" x="190 199 208 244 253 262">(^)(^)</text>
+<text y="138" fill="#ff5f00" x="136 145 154 298 307 316">.-||_/</text>
+<text y="138" fill="#ffffff" x="226">^</text>
+<text y="156" fill="#ff8700" x="118 145 289">/||</text>
+<text y="156" fill="#ffffff" x="190 199 208 217 226 235 244">\_____/</text>
+<text y="174" fill="#ffaf00" x="64 145 289">o||</text>
+<text y="192" fill="#ffff00" x="136 163 208 253 280">|___|</text>
+<text y="210" fill="#afff00" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="228" fill="#00ff00" x="343">*</text>
+</g>
+<g style="animation-delay:1.80s">
+<text y="66" fill="#005fff" x="19">~</text>
+<text y="84" fill="#ff00ff" x="37 217 226 235 244 253 262 271 280 289">~.-'''''-.</text>
+<text y="102" fill="#ff0087" x="190 199 289 298">.''.</text>
+<text y="120" fill="#ff0000" x="181 217 271 307">/__\</text>
+<text y="138" fill="#ff5f00" x="136 163 307 370">\||*</text>
+<text y="138" fill="#ffffff" x="199 208 217 253 262 271">(o)(o)</text>
+<text y="156" fill="#ff8700" x="136 145 154 298 307 316">\_||-.</text>
+<text y="156" fill="#ffffff" x="226">^</text>
+<text y="174" fill="#ffaf00" x="154 298 325">||\</text>
+<text y="174" fill="#ffffff" x="199 208 217 226 235 244 253">\_____/</text>
+<text y="192" fill="#ffff00" x="64 145 289">o||</text>
+<text y="210" fill="#afff00" x="136 163 208 253 280">|___|</text>
+<text y="228" fill="#00ff00" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="246" fill="#00ff87" x="343">*</text>
+</g>
+<g style="animation-delay:1.86s">
+<text y="66" fill="#5f00ff" x="19">~</text>
+<text y="84" fill="#ff0087" x="37">~</text>
+<text y="102" fill="#ff0087" x="208 217 226 235 244 253 262 271 280">.-'''''-.</text>
+<text y="120" fill="#ff0000" x="181 190 280 289">.''.</text>
+<text y="138" fill="#ff5f00" x="172 208 262 298">/__\</text>
+<text y="138" fill="#ff8700" x="370">*</text>
+<text y="156" fill="#ff8700" x="127 154 298">\||</text>
+<text y="156" fill="#ffffff" x="190 199 208 244 253 262">(o)(o)</text>
+<text y="174" fill="#ffaf00" x="136 145 154 298 307 316">\_||-.</text>
+<text y="174" fill="#ffffff" x="226">^</text>
+<text y="192" fill="#afff00" x="64">o</text>
+<text y="192" fill="#ffff00" x="145 289 316">||\</text>
+<text y="192" fill="#ffffff" x="190 199 208 217 226 235 244">\_____/</text>
+<text y="210" fill="#afff00" x="145 289">||</text>
+<text y="228" fill="#00ff00" x="136 163 208 253 280">|___|</text>
+<text y="246" fill="#00ff87" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="246" fill="#00ffff" x="343">*</text>
+</g>
+<g style="animation-delay:1.92s">
+<text y="84" fill="#8700ff" x="19">~</text>
+<text y="102" fill="#ff0000" x="37 181 190 199 208 217 226 235 244 253">~.-'''''-.</text>
+<text y="120" fill="#ff5f00" x="163 172 262 271">.''.</text>
+<text y="138" fill="#ff8700" x="145 181 235 271">/__\</text>
+<text y="156" fill="#ffaf00" x="109 136 280 370">\||*</text>
+<text y="156" fill="#ffffff" x="172 181 190 226 235 244">(o)(o)</text>
+<text y="174" fill="#ffff00" x="118 127 136 280 289 298">\_||-.</text>
+<text y="174" fill="#ffffff" x="208">^</text>
+<text y="192" fill="#afff00" x="136 280 307">||\</text>
+<text y="192" fill="#ffffff" x="181 190 199 208 217 226 235">\_____/</text>
+<text y="210" fill="#00ff00" x="64 136 280">o||</text>
+<text y="228" fill="#00ff87" x="127 154 199 244 271">|___|</text>
+<text y="246" fill="#00ffff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="264" fill="#00afff" x="343">*</text>
+</g>
+<g style="animation-delay:1.98s">
+<text y="84" fill="#d700ff" x="19">~</text>
+<text y="102" fill="#ff5f00" x="37 145 154 163 172 181 190 199 208 217">~.-'''''-.</text>
+<text y="120" fill="#ff8700" x="127 136 226 235">.''.</text>
+<text y="138" fill="#ffaf00" x="127 163 217 253">/__\</text>
+<text y="156" fill="#ffff00" x="91 118 262 370">\||*</text>
+<text y="156" fill="#ffffff" x="154 163 172 208 217 226">(o)(o)</text>
+<text y="174" fill="#afff00" x="100 109 118 262 271 280">\_||-.</text>
+<text y="174" fill="#ffffff" x="190">^</text>
+<text y="192" fill="#00ff00" x="118 262 289">||\</text>
+<text y="192" fill="#ffffff" x="163 172 181 190 199 208 217">\_____/</text>
+<text y="210" fill="#00ff87" x="64 118 262">o||</text>
+<text y="228" fill="#00ffff" x="127 154 199 244 271">|___|</text>
+<text y="246" fill="#00afff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="264" fill="#005fff" x="343">*</text>
+</g>
+<g style="animation-delay:2.04s">
+<text y="48" fill="#5f00ff" x="343">*</text>
+<text y="102" fill="#ff00ff" x="19">~</text>
+<text y="102" fill="#ff8700" x="118 127 136 145 154 163 172 181 190">.-'''''-.</text>
+<text y="120" fill="#ff8700" x="37">~</text>
+<text y="120" fill="#ffaf00" x="109 118 208 217">.''.</text>
+<text y="138" fill="#ffff00" x="100 136 190 226">/__\</text>
+<text y="156" fill="#afff00" x="73 100 244">\||</text>
+<text y="156" fill="#ffffff" x="136 145 154 190 199 208">(o)(o)</text>
+<text y="174" fill="#00ff00" x="82 91 100 244 253 262">\_||-.</text>
+<text y="174" fill="#ffffff" x="172">^</text>
+<text y="174" fill="#afff00" x="370">*</text>
+<text y="192" fill="#00ff87" x="109 253 280">||\</text>
+<text y="192" fill="#ffffff" x="154 163 172 181 190 199 208">\_____/</text>
+<text y="210" fill="#00ffff" x="109 253">||</text>
+<text y="228" fill="#00ffff" x="64">o</text>
+<text y="228" fill="#00afff" x="118 145 190 235 262">|___|</text>
+<text y="246" fill="#005fff" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:2.10s">
+<text y="48" fill="#8700ff" x="343">*</text>
+<text y="84" fill="#ffaf00" x="109 118 127 136 145 154 163 172 181">.-'''''-.</text>
+<text y="102" fill="#ff0087" x="19">~</text>
+<text y="102" fill="#ffff00" x="100 109 199 208">.''.</text>
+<text y="120" fill="#ffaf00" x="37">~</text>
+<text y="120" fill="#afff00" x="91 127 181 217">/__\</text>
+<text y="138" fill="#00ff00" x="91 235 262">||/</text>
+<text y="138" fill="#ffffff" x="127 136 145 181 190 199">(^)(^)</text>
+<text y="156" fill="#00ff87" x="82 91 100 244 253 262">.-||_/</text>
+<text y="156" fill="#ffffff" x="172">^</text>
+<text y="174" fill="#00ffff" x="73 100 244">/||</text>
+<text y="174" fill="#ffffff" x="145 154 163 172 181 190 199">\_____/</text>
+<text y="174" fill="#00ff00" x="370">*</text>
+<text y="192" fill="#00afff" x="109 253">||</text>
+<text y="210" fill="#005fff" x="118 145 190 235 262">|___|</text>
+<text y="228" fill="#00afff" x="64">o</text>
+<text y="228" fill="#5f00ff" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+</g>
+<g style="animation-delay:2.16s">
+<text y="66" fill="#ffff00" x="118 127 136 145 154 163 172 181 190">.-'''''-.</text>
+<text y="66" fill="#d700ff" x="343">*</text>
+<text y="84" fill="#afff00" x="109 118 208 217">.''.</text>
+<text y="102" fill="#00ff00" x="100 136 190 226">/__\</text>
+<text y="120" fill="#ff0000" x="19">~</text>
+<text y="120" fill="#00ff87" x="100 244 271">||/</text>
+<text y="120" fill="#ffffff" x="136 145 154 190 199 208">(^)(^)</text>
+<text y="138" fill="#ffff00" x="37">~</text>
+<text y="138" fill="#00ffff" x="82 91 100 244 253 262">.-||_/</text>
+<text y="138" fill="#ffffff" x="172">^</text>
+<text y="156" fill="#00afff" x="82 109 253">/||</text>
+<text y="156" fill="#ffffff" x="154 163 172 181 190 199 208">\_____/</text>
+<text y="174" fill="#005fff" x="109 253">||</text>
+<text y="192" fill="#5f00ff" x="118 145 190 235 262">|___|</text>
+<text y="192" fill="#00ff87" x="370">*</text>
+<text y="210" fill="#8700ff" x="127 136 154 163 172 181 199 208 217 226 244 253">\/\__/\__/\/</text>
+<text y="246" fill="#005fff" x="64">o</text>
+</g>
+<g style="animation-delay:2.22s">
+<text y="66" fill="#afff00" x="145 154 163 172 181 190 199 208 217">.-'''''-.</text>
+<text y="66" fill="#ff00ff" x="343">*</text>
+<text y="84" fill="#00ff00" x="127 136 226 235">.''.</text>
+<text y="102" fill="#00ff87" x="127 163 217 253">/__\</text>
+<text y="120" fill="#ff5f00" x="19">~</text>
+<text y="120" fill="#00ffff" x="118 262 289">||/</text>
+<text y="120" fill="#ffffff" x="154 163 172 208 217 226">(^)(^)</text>
+<text y="138" fill="#afff00" x="37">~</text>
+<text y="138" fill="#00afff" x="100 109 118 262 271 280">.-||_/</text>
+<text y="138" fill="#ffffff" x="190">^</text>
+<text y="156" fill="#005fff" x="91 118 262">/||</text>
+<text y="156" fill="#ffffff" x="163 172 181 190 199 208 217">\_____/</text>
+<text y="174" fill="#5f00ff" x="118 262">||</text>
+<text y="192" fill="#8700ff" x="127 154 199 244 271">|___|</text>
+<text y="192" fill="#00ffff" x="370">*</text>
+<text y="210" fill="#d700ff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="246" fill="#5f00ff" x="64">o</text>
+</g>
+<g style="animation-delay:2.28s">
+<text y="66" fill="#00ff00" x="181 190 199 208 217 226 235 244 253">.-'''''-.</text>
+<text y="84" fill="#00ff87" x="163 172 262 271">.''.</text>
+<text y="84" fill="#ff0087" x="343">*</text>
+<text y="102" fill="#00ffff" x="145 181 235 271">/__\</text>
+<text y="120" fill="#00afff" x="136 280 307">||/</text>
+<text y="120" fill="#ffffff" x="172 181 190 226 235 244">(^)(^)</text>
+<text y="138" fill="#ff8700" x="19">~</text>
+<text y="138" fill="#005fff" x="118 127 136 280 289 298">.-||_/</text>
+<text y="138" fill="#ffffff" x="208">^</text>
+<text y="156" fill="#00ff00" x="37">~</text>
+<text y="156" fill="#5f00ff" x="109 136 280">/||</text>
+<text y="156" fill="#ffffff" x="181 190 199 208 217 226 235">\_____/</text>
+<text y="174" fill="#8700ff" x="136 280">||</text>
+<text y="192" fill="#d700ff" x="127 154 199 244 271">|___|</text>
+<text y="210" fill="#ff00ff" x="136 145 163 172 181 190 208 217 226 235 253 262">\/\__/\__/\/</text>
+<text y="210" fill="#00afff" x="370">*</text>
+<text y="264" fill="#8700ff" x="64">o</text>
+</g>
+<g style="animation-delay:2.34s">
+<text y="66" fill="#00ff87" x="208 217 226 235 244 253 262 271 280">.-'''''-.</text>
+<text y="84" fill="#00ffff" x="181 190 280 289">.''.</text>
+<text y="84" fill="#ff0000" x="343">*</text>
+<text y="102" fill="#00afff" x="172 208 262 298">/__\</text>
+<text y="120" fill="#005fff" x="154 298 325">||/</text>
+<text y="120" fill="#ffffff" x="190 199 208 244 253 262">(^)(^)</text>
+<text y="138" fill="#ffaf00" x="19">~</text>
+<text y="138" fill="#5f00ff" x="136 145 154 298 307 316">.-||_/</text>
+<text y="138" fill="#ffffff" x="226">^</text>
+<text y="156" fill="#00ff87" x="37">~</text>
+<text y="156" fill="#8700ff" x="118 145 289">/||</text>
+<text y="156" fill="#ffffff" x="190 199 208 217 226 235 244">\_____/</text>
+<text y="174" fill="#d700ff" x="145 289">||</text>
+<text y="192" fill="#ff00ff" x="136 163 208 253 280">|___|</text>
+<text y="210" fill="#ff0087" x="145 154 172 181 190 199 217 226 235 244 262 271">\/\__/\__/\/</text>
+<text y="210" fill="#005fff" x="370">*</text>
+<text y="264" fill="#d700ff" x="64">o</text>
+</g>
+</svg>

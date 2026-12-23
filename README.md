@@ -47,6 +47,8 @@ apialize     # rimette tutto com'era
 | `apialize` | Reinserisce i segreti nella cartella corrente |
 | `apialize app.py` | Reinserisce i segreti in un solo file |
 | `cat pulito.js \| apialize -` | Reinserisce i segreti in un pezzo di codice |
+| `unapi --spec "Mario Rossi/acme"` | Nasconde anche le parole che scegli tu |
+| `unapi --help` | Elenca tutti i comandi |
 | `unapi extract progetto/` | Non tocca l'originale: crea `progetto_clean/` e `progetto_secrets.txt` |
 | `apialize progetto_clean/ progetto_secrets.txt` | Reinserisce i segreti in quella copia |
 
@@ -79,6 +81,24 @@ E in `unapi_secrets.txt`:
 | `__UNAPI_91a61c_1__` | `"hunter2!"` | 2 | connect | `"app.py"` | SECRET |
 | `__UNAPI_91a61c_2__` | `"k3y-di-esempio-42"` | 5 | notify | `"app.py"` | SECRET |
 
+## ✍️ Parole scelte da te
+
+Nomi di clienti, progetti riservati, colleghi: nessuna regola automatica può indovinarli. Li indichi tu, separati da `/`:
+
+```bash
+unapi --spec "Mario Rossi/ acme/progetto-x"
+unapi --spec                                  # le chiede a schermo
+unapi app.py --spec "acme"                    # il file va prima di --spec
+```
+
+- **Gli spazi contano.** `/ cappero/` trova `cappero` solo se ha uno spazio davanti, quindi non tocca `(cappero)`.
+- **Maiuscole e minuscole sono uguali**: `acme` trova anche `ACME` e `AcmeClient`.
+- **Il codice resta coerente**: la stessa parola riceve sempre lo stesso placeholder, anche in file diversi.
+- **Per cercare una barra** scrivi `\/`.
+- **Vale solo per quel lancio**, insieme alla pulizia normale. Alla fine vedi quante volte è stata trovata ogni parola.
+
+I nomi dei file non vengono cambiati: se contengono una delle parole, UnAPI ti avvisa.
+
 ## 🤖 Lavorare con un'AI in cloud
 
 ```bash
@@ -97,16 +117,25 @@ Chiedi all'AI di non modificare i placeholder `__UNAPI_..._1__`: se ne sparisce 
 | Famiglia | Esempi |
 |---|---|
 | **Token di oltre 80 servizi** | AWS, Azure, Google, OpenAI, Anthropic, Hugging Face, GitHub, GitLab, Stripe, Slack, Discord, Telegram, Twilio, npm, PyPI, Shopify, Sentry, Supabase, Mapbox |
-| **ID di account cloud** | account AWS negli ARN, tenant e subscription Azure, client ID Google, URL firmati |
+| **ID di account cloud** | account AWS negli ARN, tenant e subscription Azure, client ID Google, URL firmati, host di database e bucket |
 | **Password e segreti dal nome** | `password`, `api_key`, `client_secret`, `DEEPL_KEY`, `parola_chiave`, `passwort`, `contraseña`, anche spezzati su più stringhe |
 | **Chiavi crittografiche** | chiavi private anche troncate, certificati, SSH, PGP, PuTTY, JWT, array di byte, wallet, hash di password |
-| **Comandi e connessioni** | `--password`, `curl -u`, `mysql -p`, header HTTP, cookie, URL con credenziali, SQL, stringhe di connessione |
+| **Comandi e connessioni** | `--password`, `curl -u`, `mysql -p`, header HTTP, cookie, URL con credenziali, SQL, stringhe di connessione, Secret di Kubernetes |
 | **Persone** | nomi, username, email, telefoni, indirizzi, date di nascita, coordinate GPS |
 | **Documenti e pagamenti** | codice fiscale, partita IVA, SSN, passaporto, patente, carte di credito, IBAN |
 | **Infrastruttura** | IP pubblici v4 e v6, MAC, host interni (`db.prod.internal`), nome utente nei percorsi (`/home/mrossi/`) |
 | **Stringhe casuali** | valori lunghi dall'aspetto di un token, anche senza un nome che li tradisca |
 
 Funziona nel codice e in `.env`, YAML, JSON, XML, Terraform, Dockerfile, `.npmrc`, `.netrc`, Markdown, log e notebook Jupyter. Nei **CSV** copre per intero le colonne con un'intestazione sensibile, come `nome` o `password`.
+
+**Quanto copre?** Ho generato chiavi finte da due raccolte pubbliche di regole e contato quelle non riconosciute, escludendo le regole che non producono un valore plausibile:
+
+| Raccolta | Regole provate | Coperte |
+|---|---|---|
+| [gitleaks](https://github.com/gitleaks/gitleaks) | 210 | 209 |
+| [secrets-patterns-db](https://github.com/mazen160/secrets-patterns-db) | 781 | 719 |
+
+Sono chiavi sintetiche: la misura dice quanti formati conosce, non garantisce lo stesso risultato sul tuo codice.
 
 Un segreto trovato in un punto viene cercato anche in tutti gli altri file. Restano invece leggibili nomi di modelli, versioni, UUID generici e checksum dei lockfile.
 
@@ -120,7 +149,7 @@ Un segreto trovato in un punto viene cercato anche in tutti gli altri file. Rest
 
 ## ⚠️ Limiti da conoscere
 
-- **Controlla sempre il risultato prima di condividerlo.** Nessun riconoscimento automatico è completo: sfuggono per esempio le password di sole parole separate da spazi, i segreti brevi in variabili dal nome generico, i nomi di clienti o persone nel testo libero e le password in chiaro nei dump SQL.
+- **Controlla sempre il risultato prima di condividerlo.** Nessun riconoscimento automatico è completo: sfuggono per esempio le password di sole parole separate da spazi, i segreti brevi in variabili dal nome generico, i nomi di clienti o persone nel testo libero (per questi c'è `--spec`) e le password in chiaro nei dump SQL.
 - **`unapi_secrets.txt` contiene le chiavi in chiaro.** Non condividerlo, mettilo nel `.gitignore` e non cancellarlo prima di `apialize`: è l'unico modo per tornare indietro.
 - **La cronologia git non viene pulita.** Una chiave già finita in un commit va revocata e rigenerata.
 - **Alcuni file non vengono controllati**: binari, link simbolici, `.git`, `node_modules` e ambienti virtuali. UnAPI elenca cartelle, link e binari saltati, tranne immagini, font, audio e video.

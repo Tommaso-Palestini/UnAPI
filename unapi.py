@@ -1,14 +1,30 @@
 #!/usr/bin/env python3
 """UnAPI: toglie chiavi, token e dati sensibili dal codice e poi li rimette.
 
-  unapi                     pulisce la cartella corrente, sul posto; i segreti vanno in ./unapi_secrets.txt
-  unapi app.py              pulisce solo quel file
-  cat pezzo.js | unapi -    pulisce un pezzo di codice e lo stampa
-  apialize                  processo inverso (anche: apialize app.py, apialize -)
+PULIRE
+  unapi                        la cartella corrente, sul posto; i segreti vanno in ./unapi_secrets.txt
+  unapi app.py                 un solo file (o una sola cartella)
+  unapi -                      un pezzo di codice da stdin:  cat pezzo.js | unapi -
+  unapi extract progetto/      senza toccare l'originale: crea progetto_clean/ e progetto_secrets.txt
 
-  python3 unapi.py install                          installa i due comandi in ~/.local/bin
-  unapi extract progetto/                           non tocca l'originale: crea progetto_clean/ + progetto_secrets.txt
-  apialize progetto_clean/ progetto_secrets.txt     reinserisce le chiavi in quella copia
+PAROLE SCELTE DA TE
+  unapi --spec "Mario Rossi/ acme/progetto-x"
+                               nasconde anche queste parole, separate da /
+                               gli spazi contano: "/ acme/" trova acme solo se ha uno spazio davanti
+                               maiuscole e minuscole sono uguali; per cercare una barra scrivi \\/
+  unapi --spec                 le chiede a schermo, senza bisogno di virgolette
+  unapi app.py --spec "acme"   il file va prima di --spec; vale anche con extract
+
+RIMETTERE
+  apialize                     tutta la cartella corrente, da ./unapi_secrets.txt
+  apialize app.py              un solo file
+  apialize -                   un pezzo di codice da stdin
+  apialize progetto_clean/ progetto_secrets.txt
+                               con un file dei segreti a tua scelta
+
+ALTRO
+  unapi --help                 questo elenco
+  python3 unapi.py install     installa o aggiorna i due comandi in ~/.local/bin
 
 Il file dei segreti contiene le chiavi in chiaro: non condividerlo e non cancellarlo prima di apialize.
 """
@@ -27,6 +43,7 @@ import secrets
 import shutil
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
@@ -62,51 +79,54 @@ WORD = r"(?P<v>[^\s\"'`]+)"
 
 # Token riconoscibili dalla forma, qualunque sia il nome della variabile.
 TOKENS = [
-    ("PRIVATE_KEY", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S])*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?:\\[nr]|[\sA-Za-z0-9+/=])*)"),
+    ("PRIVATE_KEY", r"-----BEGIN[A-Z0-9 _-]{0,100}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S])*?KEY(?: BLOCK)?-----|(?:\\[nr]|[\sA-Za-z0-9+/=])*)"),
     ("PEM", r"-----BEGIN (?P<pem>[A-Z0-9 ]{3,40})-----(?:(?!-----BEGIN)[\s\S])*?-----END (?P=pem)-----"),
     ("PRIVATE_KEY", r"\bAGE-SECRET-KEY-1[0-9A-Z]{58}"),
-    ("AWS_KEY", r"\b(?:(?:AKIA|ASIA|ABIA|ACCA|A3T[A-Z0-9])[0-9A-Z]{16}\b|ABSK[A-Za-z0-9+/]{109,269}=*)"),
+    ("AWS_KEY", r"\b(?:(?:AKIA|ASIA|ABIA|ACCA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|A3T[A-Z0-9])[0-9A-Z]{16}\b|ABSK[A-Za-z0-9+/]{109,269}=*|da2-[a-z0-9]{26}|(?:amzn\.)?mws\.[0-9a-f-]{36})"),
     ("AZURE_SECRET", r"(?<![\w~.])[\w~.]{3}\dQ~[\w~.-]{31,34}"),
     ("GITHUB_TOKEN", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{50,})"),
     ("GITLAB_TOKEN", r"\b(?:gl(?:pat|dt|ft|rt|ptt|soat|cbt|oas|imt|agent|ffct)-[\w.-]{20,}|GR1348941[\w-]{20})"),
     ("AI_API_KEY", r"\b(?:sk-(?=[\w-]*\d)[\w-]{20,}|gsk_[A-Za-z0-9]{30,}|xai-[A-Za-z0-9]{30,}|pplx-[A-Za-z0-9]{30,}|(?:hf|api_org)_[A-Za-z0-9]{30,}|r8_[A-Za-z0-9]{30,}"
                    r"|sk_[0-9a-f]{40,}|csk-[a-z0-9]{40,}|fw_[A-Za-z0-9]{20,}|tvly-[\w-]{20,}|pcsk_\w{30,}|lsv2_\w{30,}|fc-[0-9a-f]{32}|wandb_v1_\w{30,})"),
-    ("STRIPE_KEY", r"\b(?:(?:sk|rk|pk)_(?:live|test|prod)_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9+/=]{24,})"),
+    ("STRIPE_KEY", r"\b(?:(?:sk|rk|pk)_(?:live|test|prod)_[A-Za-z0-9]{10,}|[a-z]{2,12}_(?:live|test|prod)_(?=[A-Za-z]*\d)[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9+/=]{24,})"),
     ("GOOGLE_KEY", r"\b(?:AIza[\w-]{35}|GOCSPX-[\w-]{20,}|ya29\.[\w-]{20,}|AQ\.Ab[\w-]{30,}|AAAA[\w-]{7}:[\w-]{100,}|\d{6,}-\w{32}\.apps\.googleusercontent\.com)"),
-    ("SLACK_TOKEN", r"\b(?:xox[a-z][-.][\w.-]{10,}|xapp-[\w-]{10,})"),
-    ("WEBHOOK", r"https://(?:hooks\.slack\.com/(?:services|workflows|triggers)|(?:\w+\.)?discord(?:app)?\.com/api/webhooks|\w+\.webhook\.office\.com/webhookb2|hooks\.zapier\.com/hooks/catch)/[\w/@-]+"),
+    ("SLACK_TOKEN", r"\b(?:(?:xox[a-z][-.]|xapp-)(?=[\w.-]*\d)[\w.-]{7,})"),
+    ("WEBHOOK", r"(?:https?://|\b)(?:hooks\.slack\.com/(?:services|workflows|triggers)|(?:\w+\.)?discord(?:app)?\.com/api/webhooks|\w+\.webhook\.office\.com/webhookb2|outlook\.office\.com/webhook|(?:www\.)?hooks\.zapier\.com/hooks/catch)/[\w/@+-]+"),
     ("DISCORD_TOKEN", r"\b[MNO][\w-]{23,25}\.[\w-]{6}\.[\w-]{27,}"),
     ("TELEGRAM_TOKEN", r"\b(?:\d{8,10}:[\w-]{35}|\d{5,16}:A[\w-]{34})(?![\w-])"),
-    ("FACEBOOK_TOKEN", r"\b(?:EAA[A-Z][A-Za-z0-9]{90,}|\d{15,16}[|%][\w-]{27,40})"),
+    ("FACEBOOK_TOKEN", r"\b(?:EAA(?:[A-Z][A-Za-z0-9]{90,}|CEdEose0cBA\w+)|\d{15,16}[|%][\w-]{27,40})"),
     ("TWILIO_KEY", r"\b(?:AC|SK)[0-9a-fA-F]{32}\b"),
-    ("SENDGRID_KEY", r"\bSG\.(?:[\w-]{22}\.[\w-]{43}|[\w=.-]{66})"),
+    ("SENDGRID_KEY", r"\bSG\.(?:[\w-]{15,}\.[\w-]{30,}|[\w=.-]{66})"),
     ("SERVICE_TOKEN", r"\b(?:npm_[A-Za-z0-9]{36}|pypi-[\w-]{50,}|rubygems_[0-9a-f]{48}|shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}"
                       r"|do[opr]_v1_[0-9a-f]{64}|lin_api_\w{30,}|ntn_\w{30,}|sbp_\w{30,}|sb_secret_[\w-]{20,}|hv[sb]\.[\w-]{20,}"
                       r"|dapi[0-9a-f]{32}|dckr_[po]at_[\w-]{20,}|pscale_(?:tkn|pw|oauth)_[\w=.-]{32,}|PMAK-[0-9a-f]{24}-[0-9a-f]{34}"
                       r"|glsa_\w{41}|glc_[A-Za-z0-9+/]{32,}|sntr(?:yu_[0-9a-f]{64}|ys_[\w+/=]{40,})|xkeysib-[0-9a-f]{64}-\w{16}"
-                      r"|dp\.pt\.\w{43}|dt0c01\.\w{24}\.\w{64}|pul-[0-9a-f]{40}|pnu_\w{36}|HRKU-[\w-]{60}|fm[12]\w?_[\w+/=]{100,}"
-                      r"|sq0(?:atp|csp)-[\w-]{22,}|EAAA[\w-]{60}|FLWSECK(?:_TEST)?-\w{12,}|LTAI\w{20}|AKCp\w{69}|sha256~[\w-]{43}"
+                      r"|dp\.pt\.\w{43}|dt0[a-zA-Z]\d\d\.\w{24}\.\w{64}|pul-[0-9a-f]{40}|pnu_\w{36}|HRKU-[\w-]{60}|fm[12]\w?_[\w+/=]{100,}"
+                      r"|sq0(?:atp|csp)-[\w-]{22,}|EAAA[\w+=-]{22,}|FLWSECK(?:_TEST)?-\w{12,}|LTAI\w{12,}|AKC[A-Za-z0-9]{10,}|sha256~[\w-]{43}"
                       r"|\w{14}\.atlasv1\.[\w=-]{60,}|pat\w{14}\.[0-9a-f]{64}|shippo_(?:live|test)_\w{40}|sgp_\w{40,}|ops_eyJ[\w+/=]{100,}"
                       r"|A3-[A-Z0-9]{6}-[A-Z0-9-]{27,}|API-[A-Z0-9]{26}|EZ[AT]K\w{54}|v1\.0-[0-9a-f]{24}-[0-9a-f]{146}|tk-us-[\w-]{48}"
                       r"|p8e-\w{32}|(?:sc|ext|scauth|authress)_\w{5,30}\.\w{4,6}\.acc[_-][\w-]{10,32}\.[\w+/=-]{30,}|duffel_(?:test|live)_[\w=-]{43}"
                       r"|fio-u-[\w=-]{64}|[ps]at\.[\w-]{22}\.\w{24}\.\w{20}|s-s4t2(?:ud|af)-[0-9a-f]{64}|rdme_\w{70}|sm_[aps]at_\w{16}|tfp_[\w=.-]{59}"
                       r"|s\.(?=[a-zA-Z]*\d)[A-Za-z0-9]{24}\b|t1\.[\w-]+\.[\w-]{80,}=*|(?:live|test)_(?:pub_)?[0-9a-f]{31,35}\b|live_[\w=-]{40}|(?:pub)?key-[0-9a-f]{32}"
-                      r"|[ps]k\.\w{60,}\.[\w-]{20,}|access-(?:sandbox|development|production)-[0-9a-f-]{36}|sl\.[\w=-]{100,}|dnkey-[\w=-]{26}-[\w=-]{52}"
+                      r"|[ps]k\.(?=[\w.-]*\d)[\w-]{20,}[\w.-]*|access-(?:sandbox|development|production)-[0-9a-f-]{36}|sl\.[\w=-]{100,}|dnkey-[\w=-]{26}-[\w=-]{52}"
                       r"|[0-9a-f]{32}-us\d{1,2}\b|re_\w{8,}_\w{20,}|tskey-\w+-[\w-]{10,}|nfp_\w{30,}|rnd_\w{20,}|figd_[\w-]{30,}|AT(?:ATT3|CTT3|BB)[\w=-]{28,}"
                       r"|CCIPAT_\w{20,}|bk[a-z]{2}_[0-9a-f]{40}|NR(?:AK|JS|II)-[\w-]{19,}|rzp_(?:live|test)_\w{14}|CFPAT-[\w-]{40,}|napi_\w{40,}|sq[pua]_[0-9a-f]{40}"
-                      r"|dp\.(?:st|ct|sa|scim|audit)\.[\w.-]{40,}|access_token\$(?:production|sandbox)\$\w+\$\w+)"),
-    ("JWT", r"\b(?:eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]*|ey[\w-]{17,}\.ey[\w/-]{17,}\.[\w/=-]*|ZXlK[\w+/=]{25,})"),
+                      r"|dp\.(?:st|ct|sa|scim|audit)\.[\w.-]{40,}|fo1_[\w-]{43}|ico-[A-Za-z0-9]{32}|eyJrIjoi[\w+/=]{40,}|\w{6}_\w{29}_mmk|AQVN[\w-]{35,}|aio_\w{28}|api_\w{20,}\.\w{20,}"
+                      r"|access_token\$(?:production|sandbox)\$\w+\$\w+)"),
+    ("JWT", r"\b(?:eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]*|ey[\w-]{17,}\.ey[\w/\\-]{17,}\.[\w/\\=-]*|ZXlK[\w+/=-]{25,})"),
     ("PASSWORD_HASH", r"(?:\$2[abxy]?\$\d\d\$[./A-Za-z0-9]{40,}|\$(?:1|5|6|7|y|apr1)\$[^\s:\"'$]{1,40}(?:\$[^\s:\"'$]{1,40}){0,2}\$[^\s:\"'$]{16,}"
                       r"|\$argon2\w{1,2}\$[^\s\"'`:]{20,}|\$scrypt\$[^\s\"'`:]{20,}|\bpbkdf2_sha\d+\$\d+\$[^\s\"'`]{20,}|\{S?SHA\d*\}[\w+/=]{20,})"),
     ("CRYPTO_KEY", r"\b(?:[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{100,}|0x[0-9a-fA-F]{64}\b)"),
     ("WALLET", r"\b(?:0x[0-9a-fA-F]{40}|bc1[a-z0-9]{38,59})\b"),
     ("SSN", r"(?<![\w-])(?!000|666|9)\d{3}-(?!00)\d\d-(?!0000)\d{4}(?![\w-])"),
     ("MAC", r"(?i)(?<![\w:-])(?!(?:00[:-]){5}|(?:ff[:-]){5})[0-9a-f]{2}(?:([:-])[0-9a-f]{2})(?:\1[0-9a-f]{2}){4}(?![\w:-])"),
+    ("SERVICE_TOKEN", r"(?<![\w:-])(?=[0-9:]*[a-f])(?=[a-f:]*\d)[0-9a-f]{8}:[0-9a-f]{8}(?![\w:-])"),
     ("CODICE_FISCALE", r"(?i)\b[A-Z]{6}\d{2}[A-EHLMPRST]\d{2}[A-Z]\d{3}[A-Z]\b"),
 ]
 # Segreti riconoscibili dal contesto: il gruppo "v" e' il valore.
 CONTEXT = [
     ("URL_PASSWORD", r"\b[a-z][a-z0-9+.-]{1,30}://[^\s:/@\"'`]{0,200}:(?!\d{1,5}/)(?P<v>[^\s/\"'`<>]{1,200}|[^\s@\"'`<>]{1,200})@"),
+    ("URL_USER", r"\b[a-z][a-z0-9+.-]{1,30}://(?P<v>[^\s:/@\"'`<>]{8,200})(?::[^\s/@\"'`<>]{0,200})?@"),
     ("AUTH_HEADER", r"(?i)\bauthorization\\?[\"']?\s*[:=,]\s*(?:\\?[\"'`])?(?:basic|bearer|token)\s+(?P<v>[^\s\"'`\\]{6,})"),
     ("AUTH_HEADER", r"(?i)\bbearer\s+(?P<v>(?=[^\s\"'`]*\d)[\w.~+/=-]{12,})"),
     # getenv("NOME", "valore"), define('NOME', 'valore')
@@ -124,13 +144,17 @@ CONTEXT = [
     ("CLOUD_ACCOUNT", r"\b(?P<v>\d{12})\.dkr\.ecr\."),
     ("USERNAME", r"(?:(?<![\w.])/home/|(?<![\w.])/Users/|\b[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/))(?!(?:user|username|name|runner|ubuntu|node|app|vagrant|pi|root|public|shared|default|circleci|linuxbrew|me|you|ec2-user)\b)(?P<v>[\w.-]{2,40})(?=[/\\\"'`\s])"),
     ("INTERNAL_HOST", r"://(?:[^\s/@\"'`]{1,200}@)?(?!host\.docker|metadata\.google|[\w.-]{1,200}\.svc\b)(?P<v>[\w.-]{1,200}\.(?:internal|corp|intranet|lan|local|localdomain))(?![\w.-])"),
+    ("CLOUD_HOST", r"(?<![\w.-])(?P<v>[A-Za-z0-9][\w.-]{1,200})\.(?:(?:s3[\w.-]{0,30}|rds|cache|elb|execute-api\.[\w-]+|[\w-]+\.(?:rds|cache|elb|es|redshift)|(?:rds|cache|elb|es|redshift)\.[\w-]+)\.amazonaws\.com"
+                   r"|(?:database|redis\.cache|blob\.core|queue\.core|table\.core|servicebus|documents|vault)\.(?:windows|azure)\.(?:net|com)"
+                   r"|mongodb\.net|supabase\.co|firebaseio\.com|firebaseapp\.com|cloudfunctions\.net|run\.app|neon\.tech|upstash\.io|jfrog\.io|snowflakecomputing\.com|my\.salesforce\.com)\b"),
+    ("CLOUD_HOST", r"\b(?:s3[an]?|gs)://(?P<v>[a-z0-9][\w.-]{2,62})"),
     ("GPS", r"(?i)(?<![a-z])(?:lat|latitude|latitudine|lng|lon|long|longitude|longitudine)[\"']?\s*[:=]\s*[\"']?(?P<v>-?\d{1,3}\.\d{4,})"),
     ("PARTITA_IVA", r"(?i)\bp(?:artita)?\.?[ _]?iva\b[^\w\r\n]{0,5}(?:IT)?(?P<v>\d{11})\b"),
     # riga di comando, Dockerfile, .netrc, SQL, PowerShell
     ("SECRET", rf"(?i)(?<![\w-])--[\w-]{{0,40}}?{NAME}[ \t=]+(?P<v>[^\s\"'`-][^\s\"'`]*)"),
     ("SECRET", rf"(?i)(?<![\w-])--[\w-]{{0,40}}?{NAME}[ \t=]+{QUOTED}"),
     ("SECRET", rf"(?m)^[ \t]*(?:ENV|ARG)[ \t]+\w{{0,60}}?(?i:{NAME})[ \t]+{BARE}"),
-    ("SECRET", rf"(?i)\bcurl\b[^\r\n]{{0,300}}?\s(?:-u|--user)[ \t=]*[\"']?[^\s:\"']+:{WORD}"),
+    ("SECRET", rf"(?i)\bcurl\b[\s\S]{{0,300}}?\s(?:-u|--user)[ \t=]*[\"']?[^\s:\"']+:{WORD}"),
     ("SECRET", rf"(?i)\bsshpass\s+-p\s*[\"']?{WORD}"),
     ("SECRET", rf"\bmysql\w*\b[^\r\n]{{0,300}}?\s-p[\"']?{WORD}"),
     ("SECRET", rf"(?i)\blogin\s+\S{{1,200}}\s+password\s+{WORD}"),
@@ -141,6 +165,7 @@ CONTEXT = [
     # login("utente", "valore"), mysqli_connect("host", "utente", "valore")
     ("SECRET", rf"(?i)\b(?:login|log_in|sign_?in|authenticate)\(\s*[\"'][^\"'\r\n]{{1,200}}[\"']\s*,\s*{QUOTED}"),
     ("SECRET", rf"(?i)(?:connect|mysqli|getConnection|PDO)\((?:\s*[\"'][^\"'\r\n]{{1,200}}[\"']\s*,){{2}}\s*{QUOTED}"),
+    ("SECRET", rf"\bBUNDLE_\w+__\w+[\"']?\s*[:=]\s*[\"']?{WORD}"),  # credenziali Bundler
     ("SECRET", rf"(?i)\br[ow]community\s+{WORD}"),
     ("TELEFONO", r"(?i)(?:phone|telefono|cellulare|mobile|\btel)(?:[_-]?(?:number|numero|no))?\\?[\"']?\s*[:=]\s*\\?[\"']?(?P<v>\+?\d[\d ()/.-]{6,18}\d)(?!\w)"),
 ]
@@ -154,7 +179,7 @@ AFTER_NAME = [
     # PASSWORD 'valore', #define PASSWORD "valore"; in minuscolo solo con una cifra, o "pass 'x' to..." fa rumore
     rf"[ \t]+(?:(?-i:(?<=[A-Z]))|(?=[^\r\n]{{0,200}}\d)){QUOTED}",
     rf"\s+by\s+lazy\s*\{{\s*{QUOTED}",
-    rf"{END}\s+value={QUOTED}",
+    rf"{END}\s*value={QUOTED}",
     r"[\"']\s*\{[^{}]{0,500}?\bdefault\s*=\s*" + QUOTED,  # Terraform
     r">\s*(?P<v>[^<\s]{1,1000})\s*</",
     r":[ \t]*(?P<v>[^\s\"'`\\]{1,1000})\\?[\"'`]",  # "X-Api-Key: valore"
@@ -185,7 +210,8 @@ VENDORS = (
 )
 WEAK_NAME = (
     rf"(?i)(?P<n>(?:{VENDORS})[\w-]{{0,40}}|key(?:[_-]?\d+)?"
-    r"|(?:tenant|subscription|client|account|app|application|org|organi[sz]ation|customer|installation|workspace|directory|key|project)[_-]?id)"
+    r"|(?:tenant|subscription|client|account|app|application|org|organi[sz]ation|customer|installation|workspace|directory|key|project)[_-]?id"
+    r"|(?<![A-Za-z])(?:access|auth|api|creds?|sid))"
 )
 PII_NAME = (
     r"(?i)(?P<n>(?<![A-Za-z0-9])(?:ssn|vat|cf|dob|pec|iban|bban|nino)|social[ _-]?security|codice[ _-]?fiscale|partita[ _-]?iva|tax[ _-]?(?:id|code)|passport|passaporto"
@@ -211,8 +237,10 @@ ENV_PREFIX = re.compile(r"[ \t]*(?:(?:export|ENV|ARG|-)[ \t]+)?[A-Z0-9_]*")
 NAME = re.compile("(?i)" + NAME)
 CONTINUED = re.compile(CONTINUED)
 WEAK_NAME, PII_NAME = re.compile(WEAK_NAME + "$"), re.compile(PII_NAME + "$")
-ASSIGNED = re.compile(r"(?<![\w-])(?P<n>[\w-]{2,80})" + END + r"\]?" + ASSIGN + "[bfru]{0,2}" + QUOTED)
-ASSIGNED_BARE = re.compile(r"(?<![\w-])(?P<n>[\w-]{2,80}(?: [\w-]{1,40}){0,3})" + END + r"[ \t]*[=:]\**[ \t]*")
+CLOUD_DOMAIN = re.compile(r"amazonaws\.com|\.windows\.|\.azure\.|mongodb\.net|supabase\.co|firebase|cloudfunctions|run\.app|neon\.tech|upstash|jfrog|snowflake|salesforce|s3[an]?://|gs://")
+NOT_TOKEN_NAME = re.compile(r"(?i)(?:model|version|engine|region|url|uri|host|endpoint|path|image|tag|plan|file|dir|class|type|name)s?$")
+ASSIGNED = re.compile(r"(?<![\w-])(?P<n>[\w.-]{2,80})" + END + r"\]?" + ASSIGN + "[bfru]{0,2}" + QUOTED)
+ASSIGNED_BARE = re.compile(r"(?<![\w-])(?P<n>[\w.-]{2,80}(?: [\w-]{1,40}){0,3})" + END + r"[ \t]*[=:]\**[ \t]*")
 BARE = re.compile(BARE)
 QUOTED = re.compile(QUOTED)
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@(?!\d+\.\d)(?:[\w-]+\.)+(?!(?:png|jpe?g|gif|svg|webp|css|js)\b)[A-Za-z]{2,}\b")
@@ -223,8 +251,8 @@ IPV4 = re.compile(r"(?<![\w.])(?<![A-Za-z]/)\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)
 PHONE_LOCAL = re.compile(r"(?<![\w.+-])(?:3\d\d[ .-]\d{3}[ .-]?\d{3,4}|\(\d{3}\) ?\d{3}-\d{4}|\d{3}-\d{3}-\d{4})(?![\w.-])")
 IPV6 = re.compile(r"(?<![\w:.])(?=[0-9A-Fa-f:]*\d)[0-9A-Fa-f]{1,4}:(?:[0-9A-Fa-f]{0,4}:){2,6}[0-9A-Fa-f]{0,4}(?![\w:.])")
 VAT_IT = re.compile(r"\bIT(\d{11})\b")
-RANDOM = re.compile(r"([\"'`])(?P<v>[A-Za-z0-9+/_=-]{20,200})\\?\1")
-RANDOM_BARE = re.compile(r"(?m)[:=][ \t]*(?P<v>[A-Za-z0-9+/_=-]{20,200})[ \t]*\r?$")
+RANDOM = re.compile(r"([\"'`])(?P<v>[A-Za-z0-9+/_=.~-]{20,200})\\?\1")
+RANDOM_BARE = re.compile(r"(?m)[:=][ \t]*(?P<v>[A-Za-z0-9+/_=.~-]{20,200})[ \t]*\r?$")
 CHECKSUM_BEFORE = re.compile(r"(?i)(?:hash|checksum|integrity|sha\d*|md5|digest|commit|rev|revision|h1|resolved)[\"'`]?\s*[:=(-]*\s*[\"'`]?$")
 LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "cargo.lock", "go.sum", "composer.lock", "gemfile.lock", "bun.lock"}
 
@@ -272,6 +300,13 @@ def mixing(s):
     return sum(a.isdigit() != b.isdigit() for part in re.split(r"[\W_]+", s) for a, b in zip(part, part[1:]))
 
 
+def jumble(s):
+    """Quota di passaggi tra maiuscole, minuscole e cifre: circa 0,6 in un token, sotto 0,4 in camelCase."""
+    kind = lambda c: 0 if c.isdigit() else 1 if c.isupper() else 2
+    pairs = [kind(a) != kind(b) for part in re.split(r"[\W_]+", s) for a, b in zip(part, part[1:])]
+    return sum(pairs) / max(1, len(pairs))
+
+
 def looks_random(s):
     if PLACEHOLDER.search(s):
         return False
@@ -282,7 +317,7 @@ def looks_random(s):
     digits = sum(c.isdigit() for c in s)
     if len(set(s)) < 10 or s.isdigit():
         return False
-    return digits >= 4 and mixing(s) >= 6 or len(s) >= 24 and digits >= 3 and s.lower() != s and s.upper() != s and len(set(s)) >= 14
+    return digits >= 4 and mixing(s) >= 6 or digits and jumble(s) >= 0.45 or len(s) >= 24 and digits >= 3 and s.lower() != s and s.upper() != s and len(set(s)) >= 14
 
 
 def looks_like_token(s):
@@ -292,7 +327,11 @@ def looks_like_token(s):
     if re.fullmatch(r"(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{12,}", s):
         return True
     digits, letters = sum(c.isdigit() for c in s), sum(c.isalpha() for c in s)
-    return digits >= 2 and letters >= 2 and (s.isalnum() or mixing(s) >= 4)
+    symbols = len(set(re.findall(r"[^\w\s./:-]", s)))
+    if letters < 2 or not digits and len(s) < 16:
+        return False
+    return (s.isalnum() and (digits >= 2 or mixing(s) >= 2) or mixing(s) >= 3 or digits and symbols >= 3
+            or len(s) >= 12 and jumble(s) >= 0.4 or len(s) >= 20 and digits and jumble(s) >= 0.34)
 
 
 def is_personal(name, value):
@@ -310,7 +349,7 @@ def is_personal(name, value):
 
 @functools.lru_cache(10_000)
 def name_kinds(name):
-    return bool(WEAK_NAME.search(name)), bool(PII_NAME.search(name))
+    return bool(WEAK_NAME.search(name) and not NOT_TOKEN_NAME.search(name)), bool(PII_NAME.search(name))
 
 
 def assigned_kind(name, value):
@@ -344,14 +383,29 @@ def unquoted_values(text, filename):
     return Path(filename).suffix.lower() not in CODE_EXT
 
 
+def kubernetes_secrets(text):
+    """Tutti i valori sotto data/stringData nei documenti `kind: Secret`: la chiave puo' avere qualsiasi nome."""
+    start = 0
+    for doc in re.split(r"(?m)(?<=\n)(?=---)", text):
+        if re.search(r"(?m)^kind:[ \t]*[\"']?Secret\b", doc):
+            for block in re.finditer(r"(?m)^(?:data|stringData):[ \t]*\r?\n(?P<body>(?:[ \t]+[^\r\n]*(?:\r?\n|\Z)|\r?\n)+)", doc):
+                for m in re.finditer(r"(?m)^[ \t]+(?:[\w.-]+:[ \t]+|(?![\w.-]+:(?:\s|\Z)))[\"']?(?P<v>[^\s\"'|>{$#][^\r\n\"']*)", block["body"]):
+                    yield start + block.start("body") + m.start("v"), start + block.start("body") + m.end("v"), "SECRET"
+        start += len(doc)
+
+
 def find(text, filename=""):
     """Lista di [inizio, fine, tipo] senza sovrapposizioni."""
     hits = [(m.start(), m.end(), kind) for kind, rx in TOKENS for m in rx.finditer(text)]
     if filename.lower().endswith((".csv", ".tsv")):
         hits += csv_cells(text)
+    if "kind:" in text and "ecret" in text:
+        hits += kubernetes_secrets(text)
     for kind, rx in CONTEXT:
+        if kind == "CLOUD_HOST" and not CLOUD_DOMAIN.search(text):  # regola lenta, serve di rado
+            continue
         for m in rx.finditer(text):
-            if is_real(m["v"], m.groupdict().get("n", "")):
+            if looks_like_token(m["v"]) if kind == "URL_USER" else is_real(m["v"], m.groupdict().get("n", "")):
                 hits.append((*m.span("v"), kind))
     bare, bare_end = unquoted_values(text, filename), 0
     for name in NAME.finditer(text):
@@ -494,7 +548,13 @@ def walk(root, skipped=None):
         yield from (Path(folder, f) for f in sorted(files))
 
 
-def redact(texts, old={}):
+def word_pattern(words):
+    """Cerca le parole scelte dall'utente, senza badare alle maiuscole e senza toccare i placeholder."""
+    words = "|".join(map(re.escape, sorted(words, key=len, reverse=True)))
+    return re.compile(f"{PLACEHOLDER.pattern}|(?P<w>{words})", re.I)
+
+
+def redact(texts, old={}, words=()):
     """{nome: testo} -> ({nome: testo pulito}, {placeholder: (valore, riga, funzione, nome, tipo)})"""
     # Un segreto trovato in un punto viene cercato anche dove il contesto non lo rivela.
     if len(texts) > 1 and sum(map(len, texts.values())) > 500_000:
@@ -514,28 +574,45 @@ def redact(texts, old={}):
         if tag not in in_use:
             reuse.setdefault((value, func, name), []).append(tag)
 
+    # Una parola scelta ha sempre lo stesso placeholder: se fa parte di un nome, il codice resta coerente.
+    chosen, lowered = word_pattern(words) if words else None, {w.lower() for w in words}
+    shared = {row[0]: tag for tag, row in old.items() if row[4] == "PAROLA"}
+
     run, rows, clean = secrets.token_hex(3), {}, {}
     for name, text in texts.items():
         lines, out, pos = text.split("\n"), [], 0
         extra = [(*m.span(), "SECRET") for m in known.finditer(text)] if known else []
+        if chosen:
+            extra += [(*m.span(), "PAROLA") for m in chosen.finditer(text) if m["w"]]
         for start, end, kind in merge(text, found[name] + extra):
             row, col = text.count("\n", 0, start), start - text.rfind("\n", 0, start) - 1
             value, func = text[start:end], function_name(lines, row, col)
-            tags = reuse.get((value, func, name))
-            tag = tags.pop(0) if tags else f"__UNAPI_{run}_{len(rows) + 1}__"
-            rows[tag] = (value, row + 1, func, name, kind)
+            tag, place = f"__UNAPI_{run}_{len(rows) + 1}__", (str(row + 1), func, name)
+            if value.lower() in lowered:
+                kind, tag = "PAROLA", shared.setdefault(value, tag)
+                if before := rows.get(tag) or tag in in_use and old[tag]:
+                    place = [f"{a}, {b}" for a, b in zip(before[1:4], place)]
+            elif tags := reuse.get((value, func, name)):
+                tag = tags.pop(0)
+            rows[tag] = (value, *place, kind)
             out += [text[pos:start], tag]
             pos = end
         clean[name] = "".join(out) + text[pos:]
-        if put_back(clean[name], rows)[0] != text:
+        if put_back(clean[name], old | rows)[0] != put_back(text, old | rows)[0]:
             raise RuntimeError(f"{name}: il ripristino non darebbe l'originale, nessun file modificato")
     return clean, rows
 
 
 def put_back(text, rows):
     """(testo con i segreti al loro posto, placeholder usati)"""
-    seen = {tag for tag in PLACEHOLDER.findall(text) if tag in rows}
-    return PLACEHOLDER.sub(lambda m: rows[m[0]][0] if m[0] in rows else m[0], text), seen
+    seen = set()
+    for _ in range(5):  # un segreto puo' contenere un placeholder di un giro precedente
+        used = {tag for tag in PLACEHOLDER.findall(text) if tag in rows}
+        if not used:
+            break
+        seen |= used
+        text = PLACEHOLDER.sub(lambda m: rows[m[0]][0] if m[0] in rows else m[0], text)
+    return text, seen
 
 
 def write_atomic(path, data, like=None):
@@ -600,14 +677,30 @@ def report(title, names):
         print(f"  {title}: {', '.join(names[:15])}{f' e altri {len(names) - 15}' if len(names) > 15 else ''}", file=sys.stderr)
 
 
-def unapi(source):
+def split_words(spec):
+    """"a/ b/c" -> ["a", " b", "c"]. Gli spazi contano; \\/ e' una barra vera."""
+    words = [w.replace("\\/", "/") for w in re.split(r"(?<!\\)/", spec)]
+    words = list(dict.fromkeys(w for w in words if w.strip()))
+    if not words:
+        sys.exit('nessuna parola da cercare. Esempio: unapi --spec "Mario Rossi/ acme/progetto-x"')
+    return words
+
+
+def report_words(words, texts):
+    if words:
+        found = Counter(m["w"].lower() for t in texts.values() for m in word_pattern(words).finditer(t) if m["w"])
+        print("  parole: " + ", ".join(f'"{w}" x{found[w.lower()]}' for w in words))
+        report("la parola resta nel NOME di questi file", [n for n in texts if any(w.lower() in n.lower() for w in words)])
+
+
+def unapi(source, words=()):
     """Pulisce sul posto e scrive (o aggiorna) il file dei segreti nella cartella corrente."""
     here = Path.cwd()
     listing = here / LISTING
     old = load_secrets(listing) if listing.exists() else {}
     if source == "-":
         texts = {"stdin": sys.stdin.buffer.read().decode("utf-8", "surrogateescape")}
-        clean, rows = animate(ghost_vanish, redact, texts, old)
+        clean, rows = animate(ghost_vanish, redact, texts, old, words)
         write_secrets(listing, old | rows)
         sys.stdout.buffer.write(encode(clean["stdin"]))
         print(f"{len(rows)} segreti in {listing}", file=sys.stderr)
@@ -617,13 +710,14 @@ def unapi(source):
     if src == home or src in home.parents:
         sys.exit(f"{src} contiene tutta la tua home: entra nella cartella di un progetto")
     paths, texts, codec_of, _, omitted = collect(src, here)
-    clean, rows = animate(ghost_vanish, redact, texts, old)
+    clean, rows = animate(ghost_vanish, redact, texts, old, words)
     if rows:
         write_secrets(listing, old | rows)  # prima i segreti al sicuro, poi si tocca il codice
     changed = [name for name in clean if clean[name] != texts[name]]
     for name in changed:
         write_atomic(paths[name], encode(clean[name], codec_of[name]), like=paths[name])
     print(f"{len(rows)} segreti tolti da {len(changed)} file" + (f"\n  segreti: {listing}  (NON condividerlo)" if rows else ""))
+    report_words(words, texts)
     report("NON controllati", omitted)
     if rows and any((d / ".git").exists() for d in (here, *here.parents)):
         ignore = here / ".gitignore"
@@ -631,7 +725,7 @@ def unapi(source):
             print(f"  sei in un repository git: aggiungi {LISTING} al .gitignore", file=sys.stderr)
 
 
-def extract(source):
+def extract(source, words=()):
     """Come unapi, ma lascia intatto l'originale e crea una copia pulita accanto."""
     src = Path(source).resolve(strict=True)
     is_dir = src.is_dir()
@@ -642,7 +736,7 @@ def extract(source):
             sys.exit(f"{path} esiste gia': spostalo o cancellalo, non lo sovrascrivo")
 
     paths, texts, codec_of, media, omitted = collect(src, src if is_dir else src.parent)
-    clean, rows = animate(ghost_vanish, redact, texts)
+    clean, rows = animate(ghost_vanish, redact, texts, {}, words)
     write_secrets(listing, rows)
     if is_dir:
         dest.mkdir()
@@ -655,6 +749,7 @@ def extract(source):
         else:
             shutil.copy(paths[name], out)
     print(f"{len(rows)} segreti estratti\n  codice pulito: {dest}\n  segreti:       {listing}  (NON condividerlo)")
+    report_words(words, texts)
     report("NON copiati", omitted)
 
 
@@ -807,22 +902,32 @@ def main():
     args, command = sys.argv[1:], Path(sys.argv[0]).stem
     if args and args[0] in ("apialize", "extract", "install"):
         command = args.pop(0)
-    parser = argparse.ArgumentParser(prog=command, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    if {"-h", "--help"} & set(args):
+        print(__doc__)
+        return
+    parser = argparse.ArgumentParser(prog=command, usage=f"{command} --help per l'elenco dei comandi", add_help=False)
     if command != "install":
-        parser.add_argument("source", nargs=None if command == "extract" else "?", default=".",
-                            help="file, cartella o - per stdin (predefinito: la cartella corrente)")
+        parser.add_argument("source", nargs=None if command == "extract" else "?", default=".")
     if command == "apialize":
-        parser.add_argument("secrets", nargs="?", default=LISTING, help=f"file dei segreti (predefinito: ./{LISTING})")
+        parser.add_argument("secrets", nargs="?", default=LISTING)
+    elif command != "install":
+        parser.add_argument("--spec", nargs="*")
     args = parser.parse_args(args)
     try:
         if command == "install":
             return install()
         if command == "apialize":
             return apialize(args.source, args.secrets)
-        return (extract if command == "extract" else unapi)(args.source)
+        words = ()
+        if args.spec is not None:
+            if not args.spec and args.source == "-":
+                sys.exit("con - scrivi le parole dopo --spec")
+            # senza virgolette la shell spezza sugli spazi: si ricompone
+            words = split_words(" ".join(args.spec) or input("Parole da nascondere, separate da / (gli spazi contano): "))
+        return (extract if command == "extract" else unapi)(args.source, words)
     except (OSError, RuntimeError) as e:
         sys.exit(f"errore: {e}")
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         sys.exit("\ninterrotto")
 
 

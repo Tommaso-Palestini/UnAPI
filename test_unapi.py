@@ -248,6 +248,71 @@ class Test(unittest.TestCase):
             self.assertNotIn(secret or hex_[:32], clean[name], (name, text))
             self.assertEqual(unapi.redact(clean)[1], {}, (name, text))
 
+    def test_kubernetes_cloud_hosts_and_url_tokens(self):
+        yaml = "kind: ConfigMap\ndata:\n  tema: scuro\n---\napiVersion: v1\nkind: Secret\ndata:\n  qualsiasi: YWJj\n  altro: |\n    riga-uno\ntype: Opaque\n"
+        clean, rows = unapi.redact({"a.yaml": yaml})
+        self.assertEqual({v[0] for v in rows.values()}, {"YWJj", "riga-uno"})
+        self.assertIn("tema: scuro", clean["a.yaml"])
+        for text, secret in [("h = 'clienti.c9akz.eu-west-1.rds.amazonaws.com'", "clienti"), ("s3://backup-clienti/x", "backup-clienti"),
+                             ("https://k3j4h5g6f7d8:x-oauth-basic@github.com/a", "k3j4h5g6f7d8"), ('BUNDLE_GEMS__ACME__COM: "0a1b2c3d:4e5f6a7b"', "4e5f6a7b"),
+                             ("curl \\\n  --user='ab:abcd1234' x", "abcd1234"), ('access = "Ug7bgVnHZ-Nm"', "Ug7bgVnHZ-Nm")]:
+            self.assertNotIn(secret, unapi.redact({"a.sh": text})[0]["a.sh"], text)
+
+    def test_split_words(self):
+        for spec, words in [("a/ b/c d", ["a", " b", "c d"]), ("/ cappero/", [" cappero"]), (r"x\/y/z", ["x/y", "z"]), ("a//a/", ["a"])]:
+            self.assertEqual(unapi.split_words(spec), words)
+        self.assertRaises(SystemExit, unapi.split_words, "/ /")
+
+    def test_spec(self):
+        text = "il cappero e il(cappero)\nAcme = AcmeClient()\nx = ACME + UNAPI\n"
+        for path in ("a.txt", "b.txt"):
+            (self.src / path).write_text(text)
+        before = self.snapshot()
+        r = run("--spec", "/ cappero/acme/unapi/assente", cwd=self.src)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('" cappero" x2, "acme" x6, "unapi" x2, "assente" x0'.encode(), r.stdout)
+        clean = (self.src / "a.txt").read_text()
+        self.assertIn("(cappero)", clean)  # senza lo spazio davanti non conta
+        name = clean.split("\n")[1].split(" = ")[0]
+        self.assertEqual(clean.split("\n")[1], f"{name} = {name}Client()")  # stesso nome, stesso placeholder
+        self.assertIn(name, (self.src / "b.txt").read_text())
+        for s in ("acme", "unapi +"):
+            self.assertNotIn(s, clean.lower())
+
+        # un secondo giro con altre parole non rompe i placeholder gia' presenti
+        (self.src / "a.txt").write_text(clean + "Acme di nuovo, e 1\n")
+        r = run("--spec", "acme/1/_", cwd=self.src)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(run("apialize", "b.txt", cwd=self.src).returncode, 0)
+        self.assertEqual((self.src / "b.txt").read_text(), text)
+        r = run("apialize", cwd=self.src)
+        self.assertEqual((r.returncode, b"mancante" in r.stderr), (0, False), r.stderr)
+        self.assertEqual((self.src / "a.txt").read_text(), text + "Acme di nuovo, e 1\n")
+        self.assertEqual({p: b for p, b in self.snapshot().items() if p.name != "a.txt"}, {p: b for p, b in before.items() if p.name != "a.txt"})
+
+    def test_spec_without_quotes_prompt_and_extract(self):
+        path = self.src / "a.txt"
+        for args, stdin in ((["--spec", "/", "cappero/"], b""), (["--spec"], b"/ cappero/\n")):
+            path.write_text("un cappero, cappero")
+            run("a.txt", *args, cwd=self.src, stdin=stdin)
+            self.assertRegex(path.read_text(), "^un__UNAPI_.*__,__UNAPI_.*__$")
+        self.assertEqual((self.src / "app.py").read_text(), FILES["app.py"])  # toccato solo il file indicato
+        run("extract", self.src, "--spec", "charge")
+        self.assertNotIn("charge", (self.clean / "src/pay.js").read_text())
+        self.assertIn("charge", (self.src / "src/pay.js").read_text())
+        before = self.snapshot()
+        self.assertNotEqual(run("--spec", "/", cwd=self.src).returncode, 0)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_help(self):
+        before = self.snapshot()
+        for args in (["--help"], ["-h"], ["apialize", "--help"], ["extract", "--help"]):
+            r = run(*args, cwd=self.src)
+            self.assertEqual(r.returncode, 0)
+            for word in ("unapi extract", "--spec", "apialize app.py", "install"):
+                self.assertIn(word.encode(), r.stdout)
+        self.assertEqual(self.snapshot(), before)
+
     def test_csv_columns(self):
         text = 'id,Nome,password,"indirizzo",note\r\n1,Mario,abc,"Via Roma, 1",ok\r\n2,Anna,"x""y",Via Po,ciao\r\n'
         clean, rows = unapi.redact({"utenti.csv": text})
